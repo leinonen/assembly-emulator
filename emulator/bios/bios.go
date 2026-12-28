@@ -37,7 +37,8 @@ const (
 	romStubBase = 0x0200 // per-vector "F1 xx / iret" stubs, 16 bytes each
 	romWaitBase = 0x0800 // per-vector idle-loop stubs, 16 bytes each
 	romFont8x16 = 0xA000
-	romFont8x8  = 0xFA6E
+	romFont8x8  = 0xB000 // all 256 characters
+	romFont8x8L = 0xFA6E // characters 00h-7Fh at the address fixed by the IBM PC
 	romReset    = 0xFFF0
 )
 
@@ -118,6 +119,7 @@ func Install(m *Machine) *BIOS {
 	}
 	rom(romFont8x16, f16[:])
 	rom(romFont8x8, f8[:])
+	rom(romFont8x8L, f8[:128*8]) // the upper half would overrun the segment
 	// Reset vector and model byte.
 	rom(romReset, []byte{0xEA, 0x00, 0x00, 0x00, 0xF0}) // jmp far F000:0000
 	rom(0xFFF5, []byte("01/01/92"))

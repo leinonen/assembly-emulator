@@ -128,7 +128,7 @@ palette/border, 0C write pixel, 0D read pixel, 0E teletype (text and
 graphics modes, scrolling), 0F get mode, 10h palette: 00/01/02/03/07/08/09
 (attribute registers), 10 set DAC entry (BX, DH/CH/CL = R/G/B), 12 set DAC
 block (ES:DX), 13 colour select, 15/17 read DAC, 18/19 PEL mask, 1A, 1B
-grey-scale; 11h font info (1130h: 8x8 at F000:FA6E, 8x16 at F000:A000, INT
+grey-scale; 11h font info (1130h: 8x8 at F000:B000, 8x16 at F000:A000, INT
 1Fh/43h pointers), 12h/BL=10h EGA info, 13h write string, 1Ah display
 combination (VGA colour).
 
