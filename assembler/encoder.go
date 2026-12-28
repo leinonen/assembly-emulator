@@ -491,7 +491,7 @@ func (c *encCtx) encode() ([]byte, error) {
 	}
 
 	var modrmReg int = -1
-	var immIdx = -1
+	immIdx := -1
 	nextImm := 0
 	pendingRel := -1
 	opcodeStart := len(out)
