@@ -35,6 +35,13 @@ an emulated 386-class PC with VGA graphics, written in Go.
 go build -o asm-emu .
 ```
 
+On Linux the window and audio need C headers. On Debian or Ubuntu:
+
+```
+sudo apt install gcc pkg-config libasound2-dev libgl1-mesa-dev libx11-dev \
+    libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxxf86vm-dev
+```
+
 ## Run
 
 ```
