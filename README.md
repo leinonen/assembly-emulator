@@ -90,6 +90,10 @@ starts at "hello world" and ends with plasma, fire, copper bars, a
 starfield, a sine scroller, AdLib music and a small demo with a timeline —
 every listing is a complete program you can run.
 
+Curious what happens underneath? [docs/how-it-works](docs/how-it-works)
+explains the emulated computer with diagrams: CPU, memory, interrupts, video,
+sound, BIOS/DOS and the assembler.
+
 See [MANUAL.md](MANUAL.md) for the assembler reference, the supported
 instruction set, BIOS/DOS services and I/O ports.
 
