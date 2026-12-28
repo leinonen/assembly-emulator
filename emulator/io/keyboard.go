@@ -3,7 +3,7 @@ package io
 import "sync"
 
 // Keyboard models the 8042 keyboard controller data/status ports with a
-// thread-safe scancode queue. Host code pushes scancode-set-1 make/break
+// thread-safe scancode queue. Host code queues scancode-set-1 make/break
 // codes; each byte raises IRQ1 once the previous byte has been read.
 type Keyboard struct {
 	mu      sync.Mutex
@@ -26,32 +26,31 @@ func NewKeyboard(pic *PIC, cpuHz uint64) *Keyboard {
 // SetA20 hooks the A20 gate for the 8042 output-port command.
 func (k *Keyboard) SetA20(flag *bool) { k.a20 = flag }
 
-// Push queues raw scancode bytes (E0-prefixed codes are two bytes).
-func (k *Keyboard) Push(codes ...uint8) {
-	k.mu.Lock()
-	k.queue = append(k.queue, codes...)
-	k.mu.Unlock()
-	k.pump()
+// enqueue appends a make or break code; k.mu must be held.
+func (k *Keyboard) enqueue(code uint8, extended bool) {
+	if extended {
+		k.queue = append(k.queue, 0xE0)
+	}
+	k.queue = append(k.queue, code)
 }
 
-// KeyDown / KeyUp push make/break codes and manage typematic repeat.
+// KeyDown / KeyUp queue make/break codes and manage typematic repeat. They
+// may be called from any goroutine, so they never touch the PIC: the machine
+// goroutine delivers the bytes and raises IRQ1 from Advance.
 func (k *Keyboard) KeyDown(code uint8, extended bool) {
-	if extended {
-		k.Push(0xE0, code)
-	} else {
-		k.Push(code)
-	}
 	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.enqueue(code, extended)
 	k.repeatCode = code
 	if extended {
 		k.repeatCode |= 0x80 // marker, cleared when emitting
 	}
 	k.repeatDelay = int64(k.cpuHz / 4) // 250 ms initial delay
-	k.mu.Unlock()
 }
 
 func (k *Keyboard) KeyUp(code uint8, extended bool) {
 	k.mu.Lock()
+	defer k.mu.Unlock()
 	rc := k.repeatCode
 	if extended {
 		rc &^= 0x80
@@ -59,40 +58,26 @@ func (k *Keyboard) KeyUp(code uint8, extended bool) {
 	if rc == code {
 		k.repeatDelay = -1
 	}
-	k.mu.Unlock()
-	if extended {
-		k.Push(0xE0, code|0x80)
-	} else {
-		k.Push(code | 0x80)
-	}
+	k.enqueue(code|0x80, extended)
 }
 
-// Advance drives typematic repeat (30 Hz).
+// Advance drives typematic repeat (30 Hz) and delivers queued bytes.
 func (k *Keyboard) Advance(cycles uint64) {
 	k.mu.Lock()
-	if k.repeatDelay < 0 {
-		k.mu.Unlock()
-		return
+	defer k.mu.Unlock()
+	if k.repeatDelay >= 0 {
+		k.repeatDelay -= int64(cycles)
+		if k.repeatDelay <= 0 {
+			k.repeatDelay = int64(k.cpuHz / 30)
+			k.enqueue(k.repeatCode&0x7F, k.repeatCode&0x80 != 0)
+		}
 	}
-	k.repeatDelay -= int64(cycles)
-	if k.repeatDelay > 0 {
-		k.mu.Unlock()
-		return
-	}
-	k.repeatDelay = int64(k.cpuHz / 30)
-	code := k.repeatCode
-	k.mu.Unlock()
-	if code&0x80 != 0 {
-		k.Push(0xE0, code&0x7F)
-	} else {
-		k.Push(code)
-	}
+	k.pump()
 }
 
 // pump moves the next queued byte into the output buffer and raises IRQ1.
+// It runs on the machine goroutine only, with k.mu held.
 func (k *Keyboard) pump() {
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	if k.full || len(k.queue) == 0 {
 		return
 	}
@@ -108,8 +93,8 @@ func (k *Keyboard) In8(port uint16) uint8 {
 		k.mu.Lock()
 		v := k.current
 		k.full = false
-		k.mu.Unlock()
 		k.pump()
+		k.mu.Unlock()
 		return v
 	case 0x64:
 		k.mu.Lock()
@@ -148,7 +133,10 @@ func (k *Keyboard) Out8(port uint16, v uint8) {
 		default:
 			// Keyboard commands (set LEDs, typematic, ...) get an ACK.
 			k.cmd = 0
-			k.Push(0xFA)
+			k.mu.Lock()
+			k.enqueue(0xFA, false)
+			k.pump()
+			k.mu.Unlock()
 		}
 	}
 }
