@@ -2,8 +2,8 @@
 
 [← Sound](06-sound.md) · [Contents](README.md#contents) · [The assembler →](08-assembler.md)
 
-Programs rarely talk to all the hardware themselves. Two layers of ready-made
-services help, both called with `int`:
+Most programs do not control all the hardware directly. Two layers supply
+services. Programs call both layers with `int`:
 
 ```mermaid
 flowchart TD
@@ -15,16 +15,16 @@ flowchart TD
     BIOS --> HW
 ```
 
-By convention `AH` holds the number of the wanted function. Results come back
-in registers, and DOS reports errors by setting the carry flag.
+By convention, `AH` contains the number of the function. The results are in
+registers. DOS sets the carry flag to show an error.
 
 ## Services in Go, entrances in ROM
 
-The services are written in Go, but programs must not notice. They read
-vectors, replace them, and jump to the old handler when done. For that to work,
-each vector has to point at real machine code.
+The services are Go code, but this must not be visible to programs. Programs
+read vectors, replace them and jump to the old handler. Thus, each vector must
+point to real machine code.
 
-So the BIOS puts small **stubs** in ROM at segment `F000`:
+For this reason, the BIOS puts small **stubs** in ROM at segment `F000`:
 
 ```nasm
 ; the stub for int 10h, at F000:0300
@@ -32,9 +32,9 @@ So the BIOS puts small **stubs** in ROM at segment `F000`:
     iret
 ```
 
-`F1h` is a rarely used debugging opcode. When it runs *from the BIOS segment*,
-the CPU reads one more byte and calls the Go function for that number. Anywhere
-else it behaves as on a real 386.
+`F1h` is a debug opcode that programs rarely use. When the CPU executes it *from
+the BIOS segment*, it reads one more byte and calls the Go function for that
+number. In all other segments, it operates as on a real 386.
 
 ```mermaid
 sequenceDiagram
@@ -52,8 +52,7 @@ sequenceDiagram
     R->>P: iret
 ```
 
-Hooks and chains work without any special support, since they are ordinary
-jumps:
+Hooks and chains are ordinary jumps. They need no special support:
 
 ```mermaid
 flowchart LR
@@ -69,25 +68,24 @@ flowchart LR
 | `F000:0100` | `int 08h`, the timer handler |
 | `F000:0140` | `int 09h`, the keyboard handler |
 | `F000:0200` + *n* × 16 | stub for service *n* |
-| `F000:0800` + *n* × 16 | waiting stub for service *n* |
+| `F000:0800` + *n* × 16 | stub that waits, for service *n* |
 | `F000:A000` | 8×16 font |
 | `F000:B000` | 8×8 font |
-| `F000:E000` | a lone `iret`, for all unused vectors |
-| `F000:FA6E` | first 128 characters of the 8×8 font, at the address used since the first IBM PC |
+| `F000:E000` | one `iret`, for all unused vectors |
+| `F000:FA6E` | first 128 characters of the 8×8 font, at the same address as in the first IBM PC |
 | `F000:FFF0` | reset entry |
 
-`Install` in [`bios.go`](../../emulator/bios/bios.go) writes all of this, the
-vector table and the BIOS data area, and then locks the ROM. The machine does
-not boot: `machine.New` prepares this state directly, and the loader sets
-`CS:IP` to the program.
+`Install` in [`bios.go`](../../emulator/bios/bios.go) writes the ROM, the vector
+table and the BIOS data area. Then it locks the ROM. The machine does not boot.
+`machine.New` prepares this state directly, and the loader sets `CS:IP` to the
+program.
 
 ## Services that wait
 
-`int 16h` waits for a key. If the Go function simply waited, the virtual clock
-would stop. No timer tick could fire, and the music would freeze.
+`int 16h` waits for a key. If the Go function waited, the virtual clock would
+stop. Then there would be no timer ticks, and the music would stop.
 
-Therefore a Go service never waits. The stub does, using ordinary
-instructions:
+Thus, a Go service never waits. The stub waits, with ordinary instructions:
 
 ```nasm
 .again:
@@ -107,24 +105,26 @@ flowchart TD
     D --> A
 ```
 
-While the program waits, the timer, hooked interrupts and sound all continue.
-The stubs for `int 15h` (timed wait) and `int 21h` (reading a character or a
-line) work the same way.
+While the program waits, the timer, the hooked interrupts and the sound
+continue. The stubs for `int 15h` (timed wait) and `int 21h` (read a character
+or a line) operate in the same way.
 
 ## DOS
 
-[`emulator/dos/`](../../emulator/dos) provides `int 20h` and `int 21h`:
+[`emulator/dos/`](../../emulator/dos) supplies `int 20h` and `int 21h`:
 
 - **Console output** goes through the BIOS teletype function to the emulated
-  screen, and is copied to the host's standard output. That is why headless
+  screen. DOS also copies it to the standard output of the host. Thus, headless
   runs can print.
-- **Memory** is a list of blocks. The program starts out owning one that spans
-  everything up to 640 KB, less 1 KB.
-- **Exit** stops the machine, and the exit code becomes that of `asm-emu`.
+- **Memory** is a list of blocks. At the start, the program owns one block that
+  extends to 640 KB, minus 1 KB.
+- **Exit** stops the machine. The exit code of the program becomes the exit code
+  of `asm-emu`.
 
 ### Files
 
-A program sees a drive, `C:`, that is really the folder it was started from:
+A program sees a drive, `C:`. This drive is the directory that contains the
+program:
 
 ```mermaid
 flowchart LR
@@ -136,14 +136,19 @@ flowchart LR
     I --> F["Host file"]
 ```
 
-Programs can create, change and delete files in that folder. The path check
-keeps names from climbing out of it, but symbolic links are followed, so treat
-it as a convenience and not as protection against hostile programs.
+Programs can create, change and delete files in that directory.
+
+The path check prevents names that go out of the directory, but DOS follows
+symbolic links. **Do not use this check as protection against hostile
+programs.**
 
 ### Not supported
 
-`.EXE` files, starting other programs (`int 21h/4Bh`), creating or removing
-directories, and disk access through `int 13h`. The [manual](../../MANUAL.md)
-lists everything that is supported.
+- `.EXE` files
+- a call to start a different program (`int 21h/4Bh`)
+- calls to create or remove directories
+- disk access through `int 13h`.
+
+For a list of all supported functions, refer to the [manual](../../MANUAL.md).
 
 [← Sound](06-sound.md) · [Contents](README.md#contents) · [The assembler →](08-assembler.md)

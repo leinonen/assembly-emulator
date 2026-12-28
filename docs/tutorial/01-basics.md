@@ -1,7 +1,8 @@
 # Part 1 — The basics
 
-Five short programs: printing text, looping, doing arithmetic, reading
-keys — and the preprocessor that saves you from typing any of it twice.
+This part has five short programs. They print text, use loops, do arithmetic and
+read keys. The last program uses the preprocessor, so that you do not have to
+write the same code two times.
 
 ## 1. Hello, DOS
 
@@ -25,51 +26,51 @@ msg: db 'Hello, world!', 13, 10, '$'
 ./asm-emu run -headless lesson01.asm
 ```
 
-What each part means:
+This is the function of each part:
 
-- **`org 100h`** — DOS loads a `.COM` program at offset `100h` inside its
-  segment; the first `100h` bytes are the PSP (a DOS bookkeeping block).
-  Without `org 100h` every address in your program would be off by 256.
-- **`start:`** — a label, just a name for an address. Execution begins at
-  the first byte of the file, so the first instruction is the entry point.
-- **`mov ah, 09h`** — put the value `09h` into the register `AH`. `mov` is
-  a copy, not a move; nothing is erased at the source.
-- **`int 21h`** — a software interrupt. It hands control to DOS, which looks
-  at `AH` to decide which service you wanted. This is how a DOS program does
-  anything outside its own memory.
-- **`db`** — "define bytes": the assembler writes those bytes into the
-  program at that spot. `13, 10` are CR and LF, and `$` is the terminator
-  that function `09h` insists on.
+- **`org 100h`**: DOS loads a `.COM` program at offset `100h` in its segment. The
+  first `100h` bytes are the PSP, a block of data for DOS. Without `org 100h`,
+  each address in your program is wrong by 256.
+- **`start:`** is a label. A label is a name for an address. The CPU starts at
+  the first byte of the file. Thus, the first instruction is the entry point.
+- **`mov ah, 09h`** puts the value `09h` into the register `AH`. `mov` makes a
+  copy. It does not erase the source.
+- **`int 21h`** is a software interrupt. It gives control to DOS. DOS reads `AH`
+  to find the service that you want. A DOS program uses this method to do work
+  outside its own memory.
+- **`db`** means "define bytes". The assembler writes those bytes into the
+  program at that location. `13, 10` are CR and LF. Function `09h` needs the `$`
+  at the end of the text.
 
-A `.COM` program is a *flat binary*: no headers, no relocations, just the
-bytes. `CS`, `DS`, `ES` and `SS` all start pointing at the same segment, so
-code, data and stack live in one 64 KB block. That is why the listings here
-can refer to `msg` without any setup.
+A `.COM` program is a *flat binary*. It contains only the bytes, with no headers
+and no relocations. At the start, `CS`, `DS`, `ES` and `SS` contain the same
+segment. Thus, code, data and stack are in one 64 KB block. For this reason, the
+listings can use `msg` and do not have to set a segment.
 
 ## 2. Registers, flags and loops
 
-The 386 in real mode gives you eight 16-bit general registers. Four of them
-split into byte halves:
+The 386 in real mode has eight 16-bit general registers. Four of them have byte
+halves:
 
-| 16-bit | halves | traditional job |
+| 16-bit | Halves | Usual function |
 |--------|--------|-----------------|
-| `AX` | `AH`, `AL` | accumulator — arithmetic, I/O, DOS call numbers |
-| `BX` | `BH`, `BL` | base — a memory pointer (`[bx]`), `xlat` base |
-| `CX` | `CH`, `CL` | counter — `loop`, `rep`, shift counts |
-| `DX` | `DH`, `DL` | data — I/O port number, high half of a product |
+| `AX` | `AH`, `AL` | accumulator: arithmetic, I/O, DOS call numbers |
+| `BX` | `BH`, `BL` | base: a memory pointer (`[bx]`), `xlat` base |
+| `CX` | `CH`, `CL` | counter: `loop`, `rep`, shift counts |
+| `DX` | `DH`, `DL` | data: I/O port number, high half of a product |
 | `SI` | — | source index (`lodsb`, `movsb`) |
 | `DI` | — | destination index (`stosb`, `movsb`) |
-| `BP` | — | base pointer (stack frames) — free for you in a `.COM` |
-| `SP` | — | stack pointer — leave it alone |
+| `BP` | — | base pointer (stack frames). You can use it freely in a `.COM`. |
+| `SP` | — | stack pointer. Do not use it for other data. |
 
-Each also has a 32-bit form (`EAX`, `ESI`, ...) which you can use freely
-here, and there are the segment registers `CS DS ES SS FS GS` which pick
-which 64 KB window of memory an address refers to.
+Each register also has a 32-bit form (`EAX`, `ESI`, ...) that you can use in your
+programs. The segment registers are `CS DS ES SS FS GS`. They select the 64 KB
+window of memory for an address.
 
-Instructions set *flags* as a side effect: `ZF` (result was zero), `CF`
-(carry/borrow), `SF` (sign), `OF` (signed overflow). Conditional jumps read
-those flags. `cmp a, b` is a subtraction that throws the result away and
-keeps only the flags.
+Instructions also set *flags*: `ZF` (the result is zero), `CF` (carry or
+borrow), `SF` (sign) and `OF` (signed overflow). Conditional jumps read those
+flags. `cmp a, b` is a subtraction that keeps only the flags and discards the
+result.
 
 ```nasm
 ; lesson02.asm - print the alphabet
@@ -93,18 +94,18 @@ start:
 crlf: db 13, 10, '$'
 ```
 
-Two new things:
+This program has two new items:
 
-- **`.next` is a local label.** Labels starting with a dot belong to the
-  last ordinary label above them, so `.next` here really means `start.next`.
-  Every procedure can have its own `.loop` without name clashes.
-- **`ret` exits.** DOS pushes a zero on your stack before starting you, and
-  offset 0 of the PSP holds an `int 20h`, so returning lands there and
-  terminates. `mov ax, 4C00h` / `int 21h` is the tidier way (it can return an
-  exit code), but you will see `ret` in size-optimised intros constantly:
-  it is one byte.
+- **`.next` is a local label.** A label that starts with a dot belongs to the
+  last ordinary label above it. Thus, `.next` in this program is `start.next`.
+  Each procedure can have its own `.loop`, and the names do not conflict.
+- **`ret` exits.** DOS pushes a zero on your stack before your program starts.
+  Offset 0 of the PSP contains an `int 20h`. Thus, `ret` goes to that
+  instruction, and the program stops. `mov ax, 4C00h` / `int 21h` is a better
+  method, because it can return an exit code. But `ret` is only one byte, and
+  small intros frequently use it.
 
-The important loop instructions:
+These are the important jump and loop instructions:
 
 | Instruction | Meaning |
 |-------------|---------|
@@ -112,25 +113,24 @@ The important loop instructions:
 | `je`/`jz`, `jne`/`jnz` | jump if equal / not equal (`ZF`) |
 | `jb`, `jae`, `ja`, `jbe` | **unsigned** below / above-or-equal / above / below-or-equal |
 | `jl`, `jge`, `jg`, `jle` | **signed** less / greater-or-equal / greater / less-or-equal |
-| `loop label` | decrement `CX`, jump while non-zero |
+| `loop label` | decrease `CX` by 1, and jump if it is not zero |
 | `jcxz label` | jump if `CX` is already zero |
 
-Mixing up the signed and unsigned families is the single most common
-beginner bug. Screen coordinates are unsigned: use `jb`/`jae`. Anything that
-can go negative (a velocity, a rotated coordinate) is signed: use
-`jl`/`jge`.
+Beginners frequently confuse the signed and unsigned jumps. Screen coordinates
+are unsigned. Use `jb`/`jae` for them. A value that can be negative is signed.
+Examples are a speed or a rotated coordinate. Use `jl`/`jge` for them.
 
 ## 3. Memory, the stack and procedures
 
-Memory is addressed as `[segment:offset]`. In a `.COM` program `DS` already
-points at your data, so `[label]` just works. Square brackets mean *the
-contents of*: `mov ax, msg` loads the address, `mov ax, [msg]` loads the two
-bytes stored there.
+A memory address has the form `[segment:offset]`. In a `.COM` program, `DS`
+already points to your data. Thus, `[label]` is sufficient. Square brackets mean
+*the contents of*. `mov ax, msg` loads the address. `mov ax, [msg]` loads the two
+bytes at that address.
 
-The stack grows downward from the top of your segment. `push` puts a word on
-it, `pop` takes one off, `call` pushes the return address and `ret` pops it.
-That makes procedures cheap, and it makes the stack a convenient place to
-reverse a sequence — exactly what printing a number in decimal needs:
+The stack grows down from the top of your segment. `push` puts a word on the
+stack, and `pop` removes one. `call` pushes the return address, and `ret` pops
+it. Thus, procedures have a low cost. The stack is also a good tool to reverse a
+sequence. A program must do this to print a decimal number:
 
 ```nasm
 ; lesson03.asm - print numbers in decimal
@@ -173,18 +173,20 @@ print_u16:
 crlf: db 13, 10, '$'
 ```
 
-Notes worth keeping:
+Remember these points:
 
-- **`div` is not symmetric.** `div bx` divides the 32-bit value `DX:AX` by
-  `BX`. Forgetting to clear `DX` first gives nonsense — or a divide error
-  (`INT 0`) when the quotient does not fit in 16 bits.
-- **`xor reg, reg` and `test reg, reg`** are the idiomatic zero-and-compare.
-  They are shorter than `mov reg, 0` and `cmp reg, 0`.
-- **Procedures have no calling convention here.** You decide what is passed
-  in which register and write it in a comment above the label. Do that
-  every time; assembly you wrote last week is a stranger's code.
+- **`div` uses two registers for the dividend.** `div bx` divides the 32-bit
+  value `DX:AX` by `BX`. Always clear `DX` first. If you do not, the result is
+  wrong. If the quotient is too large for 16 bits, a divide error (`INT 0`)
+  occurs.
+- **`xor reg, reg` and `test reg, reg`** are the usual instructions to set a
+  register to zero and to compare it with zero. They are shorter than
+  `mov reg, 0` and `cmp reg, 0`.
+- **Procedures have no calling convention in these programs.** You select the
+  register for each parameter. Always write this data in a comment above the
+  label. You will quickly forget it.
 
-Ways to reserve and initialise memory:
+These are the methods to reserve and initialize memory:
 
 ```nasm
 count:   dw 0                   ; one word (2 bytes), initialised
@@ -197,13 +199,13 @@ LEN      equ $-text             ; $ is "here"; equ makes a constant
 
 ## 4. Reading the keyboard
 
-DOS can read keys (`int 21h`, `AH=01h`), but demos use the BIOS keyboard
-services because they can *check* for a key without waiting:
+DOS can read keys (`int 21h`, `AH=01h`). But demos use the BIOS keyboard
+services, because these can *look for* a key and not wait:
 
 | Call | Effect |
 |------|--------|
-| `AH=00h`, `int 16h` | wait for a key; `AL` = ASCII, `AH` = scancode |
-| `AH=01h`, `int 16h` | peek: `ZF=1` if no key is waiting, else `AL`/`AH` as above |
+| `AH=00h`, `int 16h` | Waits for a key. `AL` = ASCII, `AH` = scancode. |
+| `AH=01h`, `int 16h` | Looks for a key. If there is no key, `ZF=1`. If there is a key, `AL` and `AH` are as above. |
 
 ```nasm
 ; lesson04.asm - echo keys until ESC
@@ -241,7 +243,7 @@ bye:    db 13, 10, 'bye!', 13, 10, '$'
 crlf:   db 13, 10, '$'
 ```
 
-The non-blocking form is what every listing from lesson 8 on uses to quit:
+From lesson 8, the listings use the form that does not wait:
 
 ```nasm
     mov ah, 01h
@@ -256,9 +258,8 @@ The non-blocking form is what every listing from lesson 8 on uses to quit:
 
 ## 5. Macros and the preprocessor
 
-The assembler runs a NASM-compatible preprocessor before it assembles
-anything. It costs zero bytes at runtime and saves an enormous amount of
-typing.
+The assembler first runs a NASM-compatible preprocessor. It adds no bytes of its
+own to the program, and it decreases the quantity of code that you write.
 
 ```nasm
 ; lesson05.asm - constants, macros and repetition
@@ -297,21 +298,21 @@ msg:  db 'hello from ', GREETING, 13, 10, '$'
 crlf: db 13, 10, '$'
 ```
 
-The pieces you will actually use:
+These are the features that you will use most:
 
 | Feature | Use |
 |---------|-----|
 | `NAME equ expr` | a constant: `VGA_SEG equ 0A000h` |
-| `%define NAME body` | text substitution, optionally with parameters |
-| `%macro name n` … `%endmacro` | a code template; `%1`..`%9` are the arguments, `%%label` a local label |
-| `%rep n` … `%endrep` | unroll a loop at assembly time |
+| `%define NAME body` | text substitution, with optional parameters |
+| `%macro name n` … `%endmacro` | a code template: `%1`..`%9` are the arguments, `%%label` is a local label |
+| `%rep n` … `%endrep` | repeat code when you assemble |
 | `%if` / `%ifdef` / `%else` / `%endif` | conditional assembly |
-| `%include "file.inc"` | pull in another source file |
+| `%include "file.inc"` | include a different source file |
 | `times n item` | repeat one instruction or data item |
 
-Constants deserve special emphasis. `mov ax, 0A000h` appears in every
-graphics program ever written; `VGA_SEG equ 0A000h` and then
-`mov ax, VGA_SEG` says *why*.
+Constants are important. Almost all graphics programs contain
+`mov ax, 0A000h`. If you write `VGA_SEG equ 0A000h` and then `mov ax, VGA_SEG`,
+the code shows the *reason* for the number.
 
 ---
 

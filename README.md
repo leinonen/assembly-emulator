@@ -1,33 +1,38 @@
 # asm-emu — a DOS PC emulator with a built-in assembler
 
-`asm-emu` runs real DOS `.COM` programs and NASM-syntax assembly sources on
-an emulated 386-class PC with VGA graphics, written in Go.
+`asm-emu` runs real DOS `.COM` programs and assembly sources in NASM syntax.
+It emulates a 386-class PC with VGA graphics. The emulator is written in Go.
 
-- **Accurate CPU**: real x86 machine code (8086 through 386 real mode, plus
-  the x87 FPU), validated instruction-by-instruction against the
-  hardware-generated [SingleStepTests](https://github.com/SingleStepTests)
-  suites (100% of the 8088 suite, 933/941 files of the 80386 suite; see
-  [docs/ACCURACY.md](docs/ACCURACY.md)).
-- **PC hardware**: PIT timer, PIC, keyboard controller, CMOS clock, and a
-  register-level VGA (text modes, CGA modes, EGA/VGA planar modes, mode 13h,
-  unchained "Mode X", DAC palette, real vertical/horizontal retrace timing on
-  port `3DAh`).
-- **Sound**: an AdLib-compatible OPL2 (Yamaha YM3812) FM synthesiser on
-  ports `388h`/`389h` and the PC speaker (PIT channel 2 / port `61h`), mixed
-  at 48 kHz into the window's audio output or a `-wav` file.
-- **BIOS and DOS**: INT 10h/11h/12h/13h/15h/16h/1Ah services, a BIOS data
-  area, an interrupt vector table you can hook (timer, keyboard, INT 1Ch),
-  and the common INT 21h calls (console, files, memory, time, vectors,
-  termination). Programs get a proper PSP, `CS=DS=ES=SS`, and `org 100h`.
-- **NASM-compatible assembler**: macros, conditionals, `%include`, `times`,
-  `$`/`$$`, local labels, full 16- and 32-bit addressing, all integer and
-  x87 instructions. Real-world sources such as
+- **Accurate CPU**: The CPU executes real x86 machine code, from the 8086 to
+  386 real mode. It also has the x87 FPU. The
+  [SingleStepTests](https://github.com/SingleStepTests) suites from real
+  hardware validate each instruction. All of the 8088 suite passes, and 933 of
+  the 941 files of the 80386 suite pass. Refer to
+  [docs/ACCURACY.md](docs/ACCURACY.md).
+- **PC hardware**: The machine has a PIT timer, a PIC, a keyboard controller, a
+  CMOS clock and a register-level VGA. The VGA has these functions:
+  - text modes, CGA modes, EGA/VGA planar modes and mode 13h
+  - unchained "Mode X"
+  - the DAC palette
+  - real vertical and horizontal retrace timing on port `3DAh`.
+- **Sound**: The machine has an AdLib-compatible OPL2 (Yamaha YM3812) FM
+  synthesizer on ports `388h`/`389h`. It also has the PC speaker (PIT channel 2
+  and port `61h`). The mixer sends 48 kHz audio to the window or to a `-wav`
+  file.
+- **BIOS and DOS**: The BIOS supplies INT 10h/11h/12h/13h/15h/16h/1Ah services
+  and a BIOS data area. Programs can hook the interrupt vector table (timer,
+  keyboard, INT 1Ch). DOS supplies the common INT 21h calls for the console,
+  files, memory, time, vectors and program exit. Each program gets a correct
+  PSP, `CS=DS=ES=SS` and `org 100h`.
+- **NASM-compatible assembler**: The assembler accepts macros, conditionals,
+  `%include`, `times`, `$`/`$$` and local labels. It accepts all 16-bit and
+  32-bit address forms, and all integer and x87 instructions. Its output for
   [fire-asm](https://github.com/runawaydevil/fire-asm) and the
-  [Memories](https://github.com/cesarmiquel/memories-256b-msdos-intro) intro
-  assemble byte-for-byte identical to NASM's output.
-- **Front end**: an [Ebiten](https://ebitengine.org) window with keyboard
-  input, plus headless runs, PNG screenshots and deterministic GIF
-  recording.
+  [Memories](https://github.com/cesarmiquel/memories-256b-msdos-intro) intro is
+  byte-identical to the output of NASM.
+- **Front end**: An [Ebiten](https://ebitengine.org) window accepts keyboard
+  input. The emulator can also run without a window, write PNG screenshots and
+  record deterministic GIF files.
 
 ## Build
 
@@ -35,7 +40,8 @@ an emulated 386-class PC with VGA graphics, written in Go.
 go build -o asm-emu .
 ```
 
-On Linux the window and audio need C headers. On Debian or Ubuntu:
+On Linux, the window and the audio need C headers. On Debian or Ubuntu, install
+these packages:
 
 ```
 sudo apt install gcc pkg-config libasound2-dev libgl1-mesa-dev libx11-dev \
@@ -50,28 +56,28 @@ asm-emu run FIRE.COM                     # run a DOS .COM binary
 asm-emu asm examples/fire.asm -o fire.com [-l fire.lst]   # assemble only
 ```
 
-Useful `run` flags:
+These are useful `run` flags:
 
 | Flag | Meaning |
 |------|---------|
-| `-speed 40` | virtual CPU speed in MHz (default 40); `-speed unlimited` runs as fast as possible |
-| `-headless` | run without a window (console output goes to stdout) |
-| `-max-insns N` | stop after N instructions |
-| `-screenshot out.png` | write the final screen to a PNG |
-| `-gif out.gif -gif-frames 150` | record the display to an animated GIF (deterministic, no window) |
-| `-wav out.wav` | write the audio output (mono 16-bit 48 kHz) to a WAV file; works headless and with `-gif` |
-| `-stats` | print instruction/cycle counts and the final CS:IP |
+| `-speed 40` | Sets the virtual CPU speed in MHz. The default is 40. `-speed unlimited` runs as fast as possible. |
+| `-headless` | Runs without a window. Console output goes to stdout. |
+| `-max-insns N` | Stops after N instructions. |
+| `-screenshot out.png` | Writes the final screen to a PNG file. |
+| `-gif out.gif -gif-frames 150` | Records the display to an animated GIF file. The result is deterministic, and there is no window. |
+| `-wav out.wav` | Writes the audio output (mono, 16-bit, 48 kHz) to a WAV file. You can use it with `-headless` and with `-gif`. |
+| `-stats` | Prints the instruction count, the cycle count and the final CS:IP. |
 
-In the window, **F12** quits; all other keys are delivered to the program as
-PC scancodes (ESC included). Programs that `int 21h`/`4Ch` keep their final
-frame on screen until a key is pressed.
+Push **F12** to close the window. The program receives all other keys as PC
+scancodes, and this includes ESC. When a program exits through `int 21h`/`4Ch`,
+its last frame stays on the screen until you push a key.
 
-Files opened by the program are resolved inside the directory containing the
-program (drive letters are ignored, `..` is refused).
+A program can open files only in the directory that contains the program. The
+emulator ignores drive letters and refuses `..`.
 
 ## Writing programs
 
-Sources use NASM syntax and are assembled as flat `.COM` binaries:
+Sources use NASM syntax. The assembler makes flat `.COM` binaries from them:
 
 ```nasm
 org 100h
@@ -92,34 +98,37 @@ org 100h
     int 21h
 ```
 
-New to assembly? [docs/tutorial](docs/tutorial) is a guide in six parts that
-starts at "hello world" and ends with plasma, fire, copper bars, a
-starfield, a sine scroller, AdLib music and a small demo with a timeline —
-every listing is a complete program you can run.
+If assembly is new to you, start with [docs/tutorial](docs/tutorial). This guide
+has six parts. It starts with "hello world". It ends with plasma, fire, copper
+bars, a starfield, a sine scroller, AdLib music and a small demo with a
+timeline. Each numbered listing is a complete program that you can run.
 
-Curious what happens underneath? [docs/how-it-works](docs/how-it-works)
-explains the emulated computer with diagrams: CPU, memory, interrupts, video,
-sound, BIOS/DOS and the assembler.
+To learn how the emulated computer operates, read
+[docs/how-it-works](docs/how-it-works). It uses diagrams to explain the CPU,
+memory, interrupts, video, sound, BIOS/DOS and the assembler.
 
-See [MANUAL.md](MANUAL.md) for the assembler reference, the supported
-instruction set, BIOS/DOS services and I/O ports.
+For reference data, read [MANUAL.md](MANUAL.md). It gives the assembler syntax,
+the instruction set, the BIOS/DOS services and the I/O ports.
 
 ## Examples
 
-The `examples/` directory holds mode 13h demos; run any of them with
-`asm-emu run examples/<name>.asm` (ESC quits).
+The `examples/` directory contains demos for mode 13h. To run a demo, use
+`asm-emu run examples/<name>.asm`. Push ESC to stop it.
 
 | | |
 |---|---|
-| **[plasma](examples/plasma.asm)** — classic plasma from a sine table<br>![plasma](examples/gifs/plasma.gif) | **[fire](examples/fire.asm)** — demoscene fire, DAC palette via 3C8h/3C9h<br>![fire](examples/gifs/fire.gif) |
-| **[tunnel](examples/tunnel.asm)** — x87-built angle/depth tables (FPATAN, FSQRT)<br>![tunnel](examples/gifs/tunnel.gif) | **[rotozoom](examples/rotozoom.asm)** — 8.8 fixed-point rotating, zooming texture<br>![rotozoom](examples/gifs/rotozoom.gif) |
-| **[cube](examples/cube.asm)** — rotating 3D wireframe cube<br>![cube](examples/gifs/cube.gif) | **[starfield](examples/starfield.asm)** — perspective starfield with rotation<br>![starfield](examples/gifs/starfield.gif) |
-| **[sine_scroller](examples/sine_scroller.asm)** — text on a sine wave using the BIOS font<br>![sine_scroller](examples/gifs/sine_scroller.gif) | **[bouncing-line](examples/bouncing-line.asm)** — Bresenham line, double buffer + VSync<br>![bouncing-line](examples/gifs/bouncing-line.gif) |
-| **[cracktro](examples/cracktro.asm)** — crack intro: DAC copper bars, starfield, typewriter pages, sine scroller and a three-channel AdLib (OPL2) tune<br>![cracktro](examples/gifs/cracktro.gif) | |
+| **[plasma](examples/plasma.asm)** — plasma from a sine table<br>![plasma](examples/gifs/plasma.gif) | **[fire](examples/fire.asm)** — demoscene fire, DAC palette through 3C8h/3C9h<br>![fire](examples/gifs/fire.gif) |
+| **[tunnel](examples/tunnel.asm)** — angle and depth tables from the x87 (FPATAN, FSQRT)<br>![tunnel](examples/gifs/tunnel.gif) | **[rotozoom](examples/rotozoom.asm)** — a texture that turns and zooms in 8.8 fixed point<br>![rotozoom](examples/gifs/rotozoom.gif) |
+| **[cube](examples/cube.asm)** — a 3D wireframe cube that turns<br>![cube](examples/gifs/cube.gif) | **[starfield](examples/starfield.asm)** — perspective starfield with rotation<br>![starfield](examples/gifs/starfield.gif) |
+| **[sine_scroller](examples/sine_scroller.asm)** — text on a sine wave in the BIOS font<br>![sine_scroller](examples/gifs/sine_scroller.gif) | **[bouncing-line](examples/bouncing-line.asm)** — Bresenham line, double buffer and VSync<br>![bouncing-line](examples/gifs/bouncing-line.gif) |
+| **[cracktro](examples/cracktro.asm)** — crack intro with DAC copper bars, a starfield, typewriter pages, a sine scroller and a three-channel AdLib (OPL2) tune<br>![cracktro](examples/gifs/cracktro.gif) | |
 
-Others without a GIF: `mandelbrot` (x87, FCOMP/FSTSW/SAHF), `fpu_plasma`
-(FSIN-generated table), `noise`, `gradient`, `rainbow`, `palette`,
-`cp437_13h`, and a few small pixel/buffer sanity tests.
+These examples have no GIF:
+
+- `mandelbrot` (x87, FCOMP/FSTSW/SAHF)
+- `fpu_plasma` (a table from FSIN)
+- `noise`, `gradient`, `rainbow`, `palette` and `cp437_13h`
+- some small tests for pixels and buffers.
 
 ## Testing
 
@@ -128,13 +137,17 @@ go test ./...                          # unit tests, examples, corpus (fast samp
 SINGLESTEP_FULL=1 go test ./tests/singlestep   # the complete CPU suites (~10 min)
 ```
 
-The CPU suites and the real-program corpus are optional test data; see
-[docs/ACCURACY.md](docs/ACCURACY.md) and `tests/corpus_test.go` for where to
-put them (`~/.cache/asm-emu/`).
+The CPU suites and the corpus of real programs are optional test data. Put them
+in `~/.cache/asm-emu/`. For the exact locations, refer to
+[docs/ACCURACY.md](docs/ACCURACY.md) and `tests/corpus_test.go`.
 
 ## Limitations
 
-Real mode only (no protected mode, no EMS/XMS beyond the HMA), no Sound
-Blaster digital audio (only the OPL2 and the speaker), no mouse, no `.EXE`
-loader yet, no MASM/TASM syntax. Timing is a simple virtual clock, not
-cycle-accurate.
+- The CPU has real mode only. There is no protected mode.
+- There is no EMS or XMS memory, but the HMA is available.
+- There is no Sound Blaster digital audio. The sound sources are the OPL2 and
+  the speaker.
+- There is no mouse.
+- The loader does not accept `.EXE` files at this time.
+- The assembler does not accept MASM or TASM syntax.
+- The time source is a simple virtual clock. It is not cycle-accurate.

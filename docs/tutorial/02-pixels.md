@@ -1,15 +1,16 @@
 # Part 2 — Pixels
 
-Mode 13h, the palette and the frame loop, plus the two techniques every
-effect in Part 3 is built from: lookup tables and fixed-point arithmetic.
+This part explains mode 13h, the palette and the frame loop. It also explains two
+techniques that all the effects in Part 3 use: lookup tables and fixed-point
+arithmetic.
 
 ## 6. Mode 13h and your first pixel
 
-Mode 13h is the mode the demoscene ran on: 320×200 pixels, 256 colours, and
-— the important part — **one byte per pixel** in a single linear buffer at
-segment `A000h`. The pixel at (x, y) is the byte at offset `y * 320 + x`.
-No planes, no bit masks, no page registers. You write a byte, a pixel
-changes.
+The demoscene used mode 13h more than all other modes. It has 320×200 pixels and
+256 colors. Most important, it has **one byte for each pixel**, in one linear
+buffer at segment `A000h`. The pixel at (x, y) is the byte at offset
+`y * 320 + x`. There are no planes, bit masks or page registers. To change a
+pixel, write a byte.
 
 ```nasm
 ; lesson06.asm - set mode 13h and draw
@@ -73,29 +74,29 @@ putpixel:
     ret
 ```
 
-Three habits start here:
+This program shows three good procedures:
 
-- **`y*320 = (y<<8) + (y<<6)`.** A shift-and-add pair beats `mul` by an
-  order of magnitude on old hardware, and it leaves `DX` alone.
-- **Always restore the text mode** (`mov ax, 0003h`, `int 10h`) before
-  exiting, unless you deliberately want the last frame left on screen.
-- **`ES` is the graphics segment, `DS` stays on your data.** The string
-  instructions (`stosb`, `movsw`) write to `ES:DI` and read from `DS:SI`,
-  which is exactly the split you want: tables in `DS`, pixels in `ES`.
+- **Use `y*320 = (y<<8) + (y<<6)`.** On old hardware, two shifts and an add are
+  approximately ten times faster than `mul`. They also do not change `DX`.
+- **Always restore the text mode** (`mov ax, 0003h`, `int 10h`) before you exit.
+  The only exception is when you want the last frame to stay on the screen.
+- **Use `ES` for graphics and `DS` for your data.** The string instructions
+  (`stosb`, `movsw`) write to `ES:DI`. `movsw` and `lodsb` read from `DS:SI`.
+  Thus, the tables are in `DS` and the pixels are in `ES`.
 
-`putpixel` is fine for a few hundred pixels and far too slow for a full
-screen. Full-screen effects walk `DI` through the buffer with `stosb`
-instead, which is what the rest of the guide does.
+`putpixel` is satisfactory for some hundreds of pixels. It is much too slow for a
+full screen. Effects that fill the screen use `stosb` to move `DI` through the
+buffer. The subsequent lessons use this method.
 
 ## 7. The palette
 
-Each of the 256 colours is an entry in the VGA's DAC holding **6-bit** red,
-green and blue values (0..63, not 0..255). You program it through two
-ports:
+Each of the 256 colors is an entry in the DAC of the VGA. An entry contains
+**6-bit** red, green and blue values (0..63, not 0..255). Two ports control the
+DAC:
 
-- `3C8h` — write the index of the colour you want to change,
-- `3C9h` — write R, then G, then B. The index auto-increments, so you can
-  set the whole palette with one index write and 768 data writes.
+- `3C8h`: Write the index of the color that you want to change.
+- `3C9h`: Write R, then G, then B. The index increases automatically. Thus, one
+  index write and 768 data writes set the full palette.
 
 ```nasm
 ; lesson07.asm - a custom palette
@@ -149,31 +150,30 @@ start:
     ret
 ```
 
-Because the palette is a level of indirection, you can animate an image
-without touching a single pixel — rotate the palette and the picture moves.
-That trick is [lesson 13](03-effects.md#13-copper-bars).
+Pixels contain only an index into the palette. Thus, you can animate an image
+and not change the pixels. If you rotate the palette, the picture moves.
+[Lesson 13](03-effects.md#13-copper-bars) uses this technique.
 
-The BIOS has palette calls too (`int 10h`, `AX=1010h` for one entry,
-`AX=1012h` for a block from `ES:DX`), and they are perfectly fine outside
-the inner loop. Direct port writes are what demos use because they are
-faster and can be timed against the retrace.
+The BIOS also has palette calls. `int 10h` with `AX=1010h` sets one entry, and
+`AX=1012h` sets a block from `ES:DX`. Use them outside the inner loop. Demos
+write directly to the ports. This is faster, and the program can do it during
+the retrace.
 
 ## 8. The frame loop: back buffer and vsync
 
-Draw straight into `A000h` and the monitor will show you half-finished
-frames: tearing and flicker. The fix is the *back buffer*: build the frame
-in ordinary RAM, then copy it to video memory in one burst, timed so the
-copy happens while the CRT beam is off-screen.
+If you draw directly to `A000h`, the monitor shows frames that are not complete.
+You see tearing and flicker. The solution is a *back buffer*. Make the frame in
+ordinary RAM. Then copy it to video memory in one operation, at the time when the
+CRT beam is off the screen.
 
-Two facts make this easy here:
+Two facts make this easy:
 
-- Below the 640 KB DOS limit there is plenty of unused RAM. A `.COM`
-  program is loaded at segment `0800h`; segments `7000h`, `8000h`, `9000h`
-  are free playgrounds, each with 64 KB — and a 320×200 screen is 64000
-  bytes, just under the limit.
-- Port `3DAh` bit 3 is set while the CRT is in **vertical retrace**. Wait
-  for it to go low and then high, and you are at the start of a fresh
-  frame: the emulator models this at the real 70 Hz of mode 13h.
+- There is much free RAM below the 640 KB limit of DOS. DOS loads a `.COM`
+  program at segment `0800h`. Segments `7000h`, `8000h` and `9000h` are free.
+  A 320×200 screen uses 64000 bytes, which is less than the 64 KB of a segment.
+- Bit 3 of port `3DAh` is 1 during the **vertical retrace** of the CRT. Wait
+  until it is 0, and then wait until it is 1. You are then at the start of a new
+  retrace. The emulator does this at the real 70 Hz of mode 13h.
 
 ```nasm
 ; lesson08.asm - a proper frame loop with a bouncing square
@@ -281,34 +281,39 @@ vx: dw 2
 vy: dw 3
 ```
 
-This skeleton — clear, update, draw, wait for retrace, flip, check for ESC —
-is the shape of every remaining program in this guide.
+All the remaining graphics programs in this guide use almost the same steps:
+
+1. Clear the back buffer.
+2. Update the data.
+3. Draw the frame.
+4. Wait for the retrace.
+5. Copy the buffer to the screen (the *flip*).
+6. Look for ESC.
 
 Notes:
 
-- **`cld` matters.** `stosb`/`movsw` move forward when the direction flag is
-  clear and backward when it is set. DOS hands you `DF=0`, but interrupt
-  handlers and other people's code do not always leave it that way, so set
-  it yourself once at startup.
-- **`rep movsw` copies words**, so the count is 32000, not 64000. On a 386
-  `rep movsd` with 16000 dwords is faster still.
-- **Timing comes free.** Because the flip waits for the retrace, the demo
-  runs at 70 frames per second — the mode 13h refresh rate — and you can use
-  the frame counter as your clock instead of reading a timer.
+- **`cld` is important.** `stosb`/`movsw` move forward when the direction flag is
+  0 and backward when it is 1. DOS starts your program with `DF=0`. But interrupt
+  handlers and other code can change it. Thus, clear the flag one time at the
+  start.
+- **`rep movsw` copies words.** The count is 32000, not 64000. On a 386,
+  `rep movsd` with 16000 dwords is faster.
+- **The retrace is your clock.** The flip waits for the retrace. Thus, the demo
+  runs at 70 frames each second, the refresh rate of mode 13h. You can use the
+  frame counter as your clock and do not have to read a timer.
 
 ## 9. Lookup tables and the sine table
 
-Old CPUs are bad at maths and good at fetching bytes. The demoscene answer
-is always the same: **precompute a table, then index it**. A 256-entry sine
-table is the workhorse; because the index is a byte, angles wrap around at
-256 for free.
+Old CPUs do arithmetic slowly but read bytes quickly. Thus, demos **calculate a
+table first and then read values from it**. The most common table is a sine table
+with 256 entries. The index is a byte. Thus, angles wrap at 256 automatically.
 
-`xlat` (also spelled `xlatb`) is the instruction built for this: it replaces
-`AL` with the byte at `DS:BX + AL`. One byte of code, one table lookup, and
-the `& 255` is implicit.
+The `xlat` instruction (also `xlatb`) does this task. It replaces `AL` with the
+byte at `DS:BX + AL`. It is one byte of code and does one table lookup. It needs
+no `& 255`.
 
-The FPU builds the table at startup so you do not have to paste 256 numbers
-into your source:
+The FPU calculates the table at the start. Thus, you do not have to put 256
+numbers into your source:
 
 ```nasm
 ; lesson09.asm - build a sine table with the x87 and plot it
@@ -381,38 +386,38 @@ tmp:  dw 0
 sine: times 256 db 0
 ```
 
-Reading x87 code: the FPU is a stack of eight registers. `ST0` is the top;
-`fld` pushes, `fistp` stores-and-pops, and instructions ending in `p` pop an
-operand after using it. `fdivrp` is the *reversed* divide — `ST1 / ST0`
-rather than `ST0 / ST1`. Keeping a running comment of what is on the stack,
-as above, is not optional; everyone does it.
+To read x87 code, remember that the FPU is a stack of eight registers. `ST0` is
+the top. `fld` pushes a value. `fistp` stores a value and pops it. Instructions
+that end in `p` pop an operand after they use it. `fdivrp` is the *reversed*
+divide. It calculates `ST0 / ST1`, not `ST1 / ST0`. Always write the stack contents in the
+comments, as in this listing.
 
-Tables you will want later:
+These tables are useful in later programs:
 
-| Table | Built with | Used for |
+| Table | Made with | Used for |
 |-------|-----------|----------|
 | `sine[256]` | `fsin` | plasma, scrollers, orbits, camera paths |
-| `atan2` and `distance` per pixel | `fpatan`, `fsqrt` | tunnels ([examples/tunnel.asm](../../examples/tunnel.asm)) |
-| a 320-entry row offset table | `y*320` once | avoids the shift-add per row |
+| `atan2` and `distance` for each pixel | `fpatan`, `fsqrt` | tunnels ([examples/tunnel.asm](../../examples/tunnel.asm)) |
+| a table of 200 row offsets | `y*320`, one time | removes the shifts and the add for each row |
 | a random table | an LCG or xorshift | fire, starfields, noise |
 
 ## 10. Fixed-point maths
 
-There are no floats in an inner loop. Instead you keep fractions in
-integers: **8.8 fixed point** stores a number multiplied by 256, so the high
-byte is the integer part and the low byte is the fraction.
+Do not use floats in an inner loop. Keep fractions in integers. **8.8 fixed
+point** stores a number multiplied by 256. The high byte is the integer part, and
+the low byte is the fraction.
 
 | Operation | Fixed point |
 |-----------|-------------|
 | the constant *k* | `k * 256` |
-| add, subtract | plain `add`, `sub` |
-| multiply | `imul`, then `sar` by 8 — the product has 16 fraction bits |
-| divide | shift the numerator left by 8 first, then `idiv` |
-| back to an integer | `sar x, 8` |
+| add, subtract | ordinary `add`, `sub` |
+| multiply | `imul`, then `sar` by 8. The product has 16 fraction bits. |
+| divide | Shift the numerator left by 8 first. Then use `idiv`. |
+| convert to an integer | `sar x, 8` |
 
-The sine table is already a fixed-point table of a sort: `sine[i] - 128` is
-sin(θ)·128 as a signed byte. Multiply a radius by it, shift right by 7, and
-you have rotated a point without touching the FPU:
+The sine table is also a type of fixed-point table. `sine[i] - 128` is
+approximately sin(θ)·128 as a signed byte. Multiply a radius by it and shift
+right by 7. This rotates a point without the FPU:
 
 ```nasm
 ; lesson10.asm - a rotating spiral in fixed point
@@ -573,14 +578,14 @@ tmp:  dw 0
 sine: times 256 db 0
 ```
 
-`cbw` ("convert byte to word") is what makes the signed byte from the table
-usable: it copies bit 7 of `AL` across all of `AH`, so `-2` as a byte
-becomes `-2` as a word instead of `254`. Its siblings are `cwd` (word to
-`DX:AX`, needed before `idiv`) and `movsx`/`movzx` on the 386.
+`cbw` ("convert byte to word") lets you use the signed byte from the table. It
+copies bit 7 of `AL` to all bits of `AH`. Thus, `-2` as a byte becomes `-2` as a
+word, not `254`. Related instructions are `cwd` (word to `DX:AX`, necessary
+before `idiv`) and `movsx`/`movzx` on the 386.
 
-Notice also that this program has grown a shape: `build_*` routines run
-once, `flip` is shared, and `frame` is the loop. From here on, effects are
-variations of the body of `frame`.
+This program has the structure of all later effects. The `build_*` routines run
+one time. `flip` is a shared routine. `frame` is the loop. The subsequent effects
+change the body of `frame`.
 
 ---
 

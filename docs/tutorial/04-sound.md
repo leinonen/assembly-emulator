@@ -1,9 +1,10 @@
 # Part 4 — Sound
 
-A PC of this era has two sound sources you can rely on: the built-in speaker
-(a square wave from a timer channel) and, if the user bought a card, an
-AdLib — a Yamaha OPL2 FM synthesiser on ports `388h`/`389h`. The emulator
-implements both, mixed at 48 kHz. Headless runs can capture the result:
+A PC of this period has two common sound sources. The first is the internal
+speaker, which makes a square wave from a timer channel. The second is an
+optional AdLib card. It has a Yamaha OPL2 FM synthesizer on ports `388h`/`389h`.
+The emulator implements both and mixes them at 48 kHz. A headless run can record
+the result:
 
 ```
 ./asm-emu run -wav out.wav -headless -max-insns 200000000 lesson17.asm
@@ -11,15 +12,15 @@ implements both, mixed at 48 kHz. Headless runs can capture the result:
 
 ## 16. The PC speaker
 
-Timer channel 2 of the 8254 is wired to the speaker. Program it with a
-divisor of the 1.193182 MHz PIT clock and open the gate:
+Channel 2 of the 8254 timer connects to the speaker. Give it a divisor of the
+1.193182 MHz PIT clock and open the gate:
 
-- port `43h` ← `0B6h`: "channel 2, write low byte then high byte, mode 3
-  (square wave)"
-- port `42h` ← divisor low, then divisor high, where
-  divisor = 1193182 / frequency
-- port `61h` bits 0 and 1: bit 0 gates the timer, bit 1 connects it to the
-  speaker. Set both for sound, clear both for silence.
+1. Write `0B6h` to port `43h`. This selects channel 2, the low byte and then the
+   high byte, and mode 3 (square wave).
+2. Write the low byte of the divisor to port `42h`, and then the high byte. The
+   divisor is 1193182 / frequency.
+3. Set bits 0 and 1 of port `61h`. Bit 0 starts the timer, and bit 1 connects it
+   to the speaker. To stop the sound, clear both bits.
 
 ```nasm
 ; lesson16.asm - a tune on the PC speaker
@@ -77,33 +78,32 @@ tune:   dw 4561, 4063, 3619, 3044, 2712, 2280, 0
 banner: db 'Beeping the PC speaker...', 13, 10, '$'
 ```
 
-Because the speaker is a bare square wave, the classic trick for "better"
-sound is to abuse it: switch it on and off at high speed (pulse-width
-modulation) to fake sample playback. That is how DOS games got digitised
-speech out of a one-bit output.
+The speaker makes only a square wave. To play samples, DOS games switched the
+speaker on and off at high speed (pulse-width modulation). Thus, a one-bit output
+could play digital speech.
 
 ## 17. AdLib (OPL2) FM
 
-The OPL2 has nine melodic channels, each built from two operators — a
-*modulator* that shapes and a *carrier* that you hear. You talk to it
-through two ports: write a register number to `388h`, then its value to
-`389h`, with a short delay after each because the chip is slow.
+The OPL2 has nine melodic channels. Each channel has two operators. The
+*modulator* changes the tone, and you hear the *carrier*. Write a register number
+to port `388h`, and then write its value to `389h`. The chip is slow. Thus, a
+short delay is necessary after each write.
 
-Registers you need to start:
+You need these registers to start:
 
 | Register | Meaning |
 |----------|---------|
 | `20h+op` | tremolo/vibrato/sustain flags and frequency multiplier |
-| `40h+op` | output level (0 = loudest, 63 = silent) |
+| `40h+op` | output level (0 = loudest, 63 = almost silent) |
 | `60h+op` | attack rate (high nibble), decay rate (low nibble) |
-| `80h+op` | sustain level (high), release rate (low) |
+| `80h+op` | sustain level (high nibble), release rate (low nibble) |
 | `A0h+ch` | low 8 bits of the F-number (pitch) |
-| `B0h+ch` | key-on (bit 5), octave/"block" (bits 2-4), F-number bits 8-9 |
-| `C0h+ch` | feedback and the modulator/carrier connection |
+| `B0h+ch` | key-on (bit 5), octave or "block" (bits 2-4), F-number bits 8-9 |
+| `C0h+ch` | feedback and the connection between modulator and carrier |
 
-Operator offsets for channel 0 are `00h` (modulator) and `03h` (carrier);
-channel *n* uses the *n*-th entry of the usual `00 01 02 08 09 0A 10 11 12`
-table.
+The operator offsets for channel 0 are `00h` (modulator) and `03h` (carrier). For
+channel *n*, the modulator offset is entry *n* of the table `00 01 02 08 09 0A 10
+11 12`. The first entry is entry 0. The carrier offset is 3 more.
 
 ```nasm
 ; lesson17.asm - an AdLib arpeggio
@@ -245,15 +245,23 @@ tune:   db 0,4, 4,4, 7,4, 0,5, 7,4, 4,4, 0,4, 0,5, 0FFh
 banner: db 'AdLib arpeggio - use -wav out.wav to capture it', 13, 10, '$'
 ```
 
-Real AdLib code starts with a detection sequence (mask the timers, start
-timer 1 with a preset of `FFh`, read the status port twice and check for
-`00h` then `C0h`); [examples/cracktro.asm](../../examples/cracktro.asm) has it,
-and the emulator answers exactly as the hardware does.
+Real AdLib code first makes sure that the card is there:
 
-Playing music, rather than a scale, means a small player: a table of rows
-(one per note step), a counter that fires a row every N frames, and a
-per-channel state machine for effects such as arpeggio or vibrato. The
-cracktro example does all four in about a hundred lines.
+1. Mask the timers.
+2. Read the status port. The result must be `00h`.
+3. Start timer 1 with a preset of `FFh`.
+4. Read the status port again. The result must be `C0h`.
+
+[examples/cracktro.asm](../../examples/cracktro.asm) contains this sequence. The
+emulator gives the same answers as the hardware.
+
+To play music, you need a small player with these parts:
+
+- a table of rows, one for each note step
+- a counter that starts a new row after each N frames
+- a state machine for each channel, for effects such as arpeggio or vibrato.
+
+The cracktro example contains such a player.
 
 ---
 

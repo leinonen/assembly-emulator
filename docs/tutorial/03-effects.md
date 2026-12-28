@@ -1,20 +1,22 @@
 # Part 3 — Effects
 
-Everything from here on is the same program: build tables, then per frame
-fill 64000 bytes and flip. What changes is the function that turns *(x, y,
-time)* into a colour. Two rules of thumb carry you a long way:
+Most programs in this part have the same structure. They make tables first. Then,
+for each frame, they fill 64000 bytes and do the flip. The difference is the
+function that changes *(x, y, time)* into a color. Obey two general rules:
 
-1. **Move work out of the inner loop.** Anything that depends only on the
-   row, or only on the frame, is computed once per row or once per frame.
-2. **Let bytes wrap.** An 8-bit index into a 256-entry table wraps for free,
-   which is why demo maths is full of `add al, something` with no masking.
+1. **Move work out of the inner loop.** If a value depends only on the row,
+   calculate it one time for each row. If it depends only on the frame, calculate
+   it one time for each frame.
+2. **Let bytes wrap.** An 8-bit index into a table of 256 entries wraps
+   automatically. Thus, demo code frequently uses `add al, something` with no
+   mask.
 
 ## 11. Plasma
 
-Plasma is the sum of a few sine waves, used as a palette index. The classic
-version is `sin(x + t) + sin(y*2 - t)`; because both terms come from the
-same 256-byte table and the sum is taken in a byte, it costs about five
-instructions per pixel.
+A plasma is the sum of some sine waves. The sum is a palette index. The usual
+version is `sin(x + t) + sin(y*2 - t)`. Both values come from the same table of
+256 bytes, and the sum is a byte. Thus, the inner loop has only a small number of
+instructions for each pixel.
 
 ```nasm
 ; lesson11.asm - plasma
@@ -161,16 +163,18 @@ tmp:   dw 0
 sine:  times 256 db 0
 ```
 
-Things to try: change `add dl, 2` to `add dl, 5` (tighter horizontal
-bands), add a third wave indexed by `x+y`, or animate the palette instead of
-the pixels — rewriting 768 DAC bytes per frame is far cheaper than 64000
-pixels.
+Try these changes:
+
+- Change `add dl, 2` to `add dl, 5`. The horizontal bands become narrower.
+- Add a third wave with the index `x+y`.
+- Animate the palette and not the pixels. It is much faster to write 768 DAC
+  bytes for each frame than 64000 pixels.
 
 ## 12. Fire
 
-Fire is a cellular automaton. The bottom rows are filled with random heat;
-every other pixel becomes the average of the four pixels below it, minus a
-little, so heat rises and fades. The palette turns the resulting heat value
+Fire is a cellular automaton. The program fills the bottom rows with random heat.
+Each other pixel becomes the average of four pixels below it, minus a small
+value. Thus, the heat moves up and decreases. The palette changes the heat value
 into black → red → orange → yellow → white.
 
 ```nasm
@@ -311,25 +315,26 @@ flip:
 seed: dw 1
 ```
 
-Details that matter:
+These details are important:
 
-- **The average is read from rows that have not been written yet.** The loop
-  walks `DI` upward and reads `DI+320`, so every source pixel is still last
-  frame's value. Get the direction wrong and the fire smears.
-- **`movzx` clears the high byte** so the four additions cannot pick up
-  garbage. On an 8086 you would write `xor ah, ah` / `mov al, ...`.
-- **The black specks are the effect.** Seeding uniformly hot gives a boring
-  orange wall; the randomly extinguished pixels are what makes flames.
-- The propagation is 63360 pixels of about ten instructions — the most
-  expensive thing in this guide. Halving the vertical resolution (render
-  160×100 and double the pixels on the way out) is the traditional cure.
+- **The program reads the average from rows that it did not write yet.** The loop
+  increases `DI` and reads at `DI+320`. Thus, each source pixel still has the
+  value from the last frame. If the direction is wrong, the fire smears.
+- **`movzx` clears the high byte.** Thus, the additions do not include incorrect
+  data. On an 8086, use `xor ah, ah` / `mov al, ...`.
+- **The black pixels make the effect.** If all the bottom pixels are hot, you see
+  only an orange wall. The random black pixels make the flames.
+- **This loop is slow.** It processes 63360 pixels with approximately ten
+  instructions each. No other loop in this guide has a higher cost. The usual
+  solution is a lower resolution. Render 160×100 and double the pixels when you
+  copy them.
 
 ## 13. Copper bars
 
-On the Amiga, the copper could change a colour register mid-scanline. On a
-PC you fake it: give every screen row its own palette entry, then rewrite
-those entries once a frame. Not a single pixel is touched after startup —
-this is the cheapest effect in the book, and it composites over anything.
+On the Amiga, the copper chip could change a color register in the middle of a
+scanline. A PC can give a similar result. Give each screen row its own palette
+entry, and write those entries again for each frame. The program does not change
+the pixels after the start. This effect has the lowest cost in this guide.
 
 ```nasm
 ; lesson13.asm - copper bars by palette animation
@@ -518,19 +523,20 @@ sine:   times 256 db 0
 palbuf: times 200*3 db 0
 ```
 
-`mov word [r], 0` clears `r` and `g` in one instruction because they are
-adjacent — the kind of shortcut that is fine when the data layout is right
-next to the code that relies on it, and a bug waiting to happen otherwise.
+`mov word [r], 0` clears `r` and `g` with one instruction, because they are
+adjacent. Use this method only when the data layout is near the code that uses
+it. If the layout changes, this code becomes a bug.
 
-The 600 `outsb` writes are deliberately inside the vertical blank: change a
-DAC entry while the beam is drawing and you get a visible glitch on that
-scanline. That is a real hardware behaviour the emulator reproduces.
+The program writes the 600 bytes with `outsb` during the vertical blank. On real
+hardware, if you change a DAC entry while the beam draws, you see an error on
+that scanline. The emulator renders each frame in one step at the start of the
+retrace. Thus, it does not show this error.
 
 ## 14. Starfield
 
-A 3D starfield needs one division per star: project (x, y, z) to
-(x/z, y/z). With a few hundred stars that is affordable even on a 286, and
-the depth gives you the brightness for free.
+A 3D starfield projects each point (x, y, z) to (x/z, y/z). Thus, it needs two
+divisions for each star. This is fast enough for some hundreds of stars, even on
+a 286. The depth also gives the brightness.
 
 ```nasm
 ; lesson14.asm - a perspective starfield
@@ -688,20 +694,20 @@ ys:   times NSTARS dw 0
 zs:   times NSTARS dw 0
 ```
 
-`cwd` before `idiv` is mandatory: `idiv` divides the signed 32-bit `DX:AX`,
-so `DX` must hold the sign extension of `AX`, not leftovers. A star that
-projects off-screen is recycled rather than clamped, which keeps the
-density even as stars approach.
+You must use `cwd` before `idiv`. `idiv` divides the signed 32-bit value `DX:AX`.
+Thus, `DX` must contain the sign extension of `AX`, not old data. When a star
+goes off the screen, the program gives it a new position. Thus, the number of
+stars stays constant while stars come nearer.
 
-To turn this into the parallax starfield of a cracktro, drop the division:
-give each star a fixed layer (three or four speeds), move it horizontally,
-and give each layer its own colour.
+To make the parallax starfield of a cracktro, remove the division. Give each star
+one of three or four layers, and move it horizontally. Each layer has its own
+speed and its own color.
 
 ## 15. A sine scroller
 
-No intro is complete without text sliding along a wave. The characters come
-from the BIOS ROM font at `F000:A000` — 16 bytes per character, one byte per
-row, bit 7 leftmost — so you get a full 8×16 typeface without shipping any
+Most intros have text that moves along a wave. The characters come from the BIOS
+ROM font at `F000:A000`. Each character has 16 bytes, one byte for each row. Bit
+7 is the left pixel. Thus, you get a full 8×16 font, and your program contains no
 font data.
 
 ```nasm
@@ -897,10 +903,13 @@ msglen:    dw MSGLEN
 scrollmax: dw MSGLEN*8
 ```
 
-The wave is `sine[(x + t) & 255]`, one lookup per column: scale `x` before
-the lookup (`shl ax, 1`) for a tighter wave, or add a second sine at a
-different rate for a wobblier one. Rendering each glyph twice — once in a
-dark colour, one pixel down and to the right — gives it a drop shadow.
+The wave is `sine[(x + t) & 255]`, with one lookup for each column. Try these
+changes:
+
+- Multiply `x` by 2 before the lookup (`shl ax, 1`). The wave becomes shorter.
+- Add a second sine with a different rate. The movement becomes less regular.
+- Draw each character two times to make a shadow. Draw it first in a dark color,
+  one pixel down and to the right.
 
 ---
 

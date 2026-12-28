@@ -4,8 +4,8 @@
 
 ## Segments and offsets
 
-A 16-bit register can count to 65,535, but the machine has a megabyte of
-memory. Real mode bridges the gap by using two numbers, written
+A 16-bit register can count to 65,535, but the machine has one megabyte of
+memory. Thus, real mode uses two numbers for each address, written as
 `segment:offset`:
 
 ```
@@ -19,25 +19,25 @@ memory. Real mode bridges the gap by using two numbers, written
         A 7 D A 0        physical address
 ```
 
-The segment picks where a 64 KB window begins, in steps of 16 bytes. The offset
-picks a byte in that window. Windows overlap, so one byte has many names:
-`A000:7DA0` and `A7DA:0000` are the same place.
+The segment gives the start of a 64 KB window, in steps of 16 bytes. The offset
+gives a byte in that window. Windows overlap, and thus one byte has many names.
+For example, `A000:7DA0` and `A7DA:0000` are the same location.
 
-Which segment register an instruction uses depends on the address it forms:
+The type of access selects the segment register:
 
 | Access | Segment |
 |---|---|
-| fetching instructions | `CS` |
-| `push`, `pop`, `call`, and addresses based on `BP` | `SS` |
+| instruction fetch | `CS` |
+| `push`, `pop`, `call`, and addresses that use `BP` as the base | `SS` |
 | destination of `stosb`, `movsb` and other string instructions | `ES` |
-| everything else | `DS` |
+| all other accesses | `DS` |
 
-An override such as `[es:di]` adds a prefix byte that picks another segment.
-String destinations always use `ES`.
+An override such as `[es:di]` adds a prefix byte that selects a different
+segment. String destinations always use `ES`.
 
-A word at offset `FFFFh` would run past the end of the window. A 386 raises an
-exception there, while the older 8088 wraps to offset 0. Both behaviours are in
-`rd16` and its neighbours in [`cpu.go`](../../emulator/cpu.go).
+A word at offset `FFFFh` crosses the end of the window. The 386 raises an
+exception for this access. The older 8088 wraps to offset 0. `rd16` and the
+related functions in [`cpu.go`](../../emulator/cpu.go) contain both behaviors.
 
 ## The memory map
 
@@ -72,12 +72,12 @@ exception there, while the older 8088 wraps to offset 0. Both behaviours are in
   00000 └───────────────────────────────┘
 ```
 
-A `.COM` program owns all memory up to `9FC0:0000` when it starts, not only its
-first 64 KB. To use `int 21h/48h` to allocate more, it must first shrink its
-block with `int 21h/4Ah`, just as on DOS.
+At the start, a `.COM` program owns all memory up to `9FC0:0000`, not only its
+first 64 KB. To allocate more memory with `int 21h/48h`, the program must first
+make its block smaller with `int 21h/4Ah`. DOS has the same rule.
 
-Every access goes through [`memory.go`](../../emulator/memory.go), which decides
-what the address refers to:
+Each access goes through [`memory.go`](../../emulator/memory.go). This code finds
+the correct destination for the address:
 
 ```mermaid
 flowchart TD
@@ -91,12 +91,12 @@ flowchart TD
 
 ## Two tables at the bottom
 
-**The interrupt vector table** has 256 entries of 4 bytes. Entry *n*, at
-address *n* × 4, holds the offset and then the segment of the handler for
-interrupt *n*. Changing an entry is all it takes to intercept an interrupt.
+**The interrupt vector table** has 256 entries of 4 bytes. Entry *n* is at
+address *n* × 4. It contains the offset and then the segment of the handler for
+interrupt *n*. To intercept an interrupt, a program changes only this entry.
 
-**The BIOS data area** is where the BIOS keeps its notes. Programs often read
-it directly:
+**The BIOS data area** contains the status data of the BIOS. Programs frequently
+read it directly:
 
 | Address | Contents |
 |---|---|
@@ -109,8 +109,8 @@ it directly:
 
 ## The program's segment
 
-DOS places a `.COM` file at offset `100h` of a segment and sets `CS`, `DS`,
-`ES` and `SS` to that segment. Code, data and stack share the same 64 KB:
+DOS puts a `.COM` file at offset `100h` of a segment. It sets `CS`, `DS`, `ES`
+and `SS` to that segment. Code, data and stack share the same 64 KB:
 
 ```
  0800:FFFE  ┌──────────────────────┐ ← SP starts here, holding 0000
@@ -128,25 +128,26 @@ DOS places a `.COM` file at offset `100h` of a segment and sets `CS`, `DS`,
  0800:0000  └──────────────────────┘ ← the bytes CD 20: int 20h
 ```
 
-This explains two familiar details:
+This layout has two results:
 
-- **`org 100h`** tells the assembler where the file will be loaded, so that
-  labels get correct offsets.
-- **A plain `ret` ends the program.** It pops the `0000` that was placed on the
-  stack, jumps to offset 0, and executes the `int 20h` found there.
+- **`org 100h`** tells the assembler the load address of the file. Labels then
+  get the correct offsets.
+- **A simple `ret` stops the program.** It pops the initial `0000` from the
+  stack, jumps to offset 0 and executes the `int 20h` at that address.
 
 The [`loader`](../../loader/com.go) copies the file and sets the registers.
-`BuildPSP` in [`dos.go`](../../emulator/dos/dos.go) fills the first 256 bytes,
-the *program segment prefix*.
+`BuildPSP` in [`dos.go`](../../emulator/dos/dos.go) fills the first 256 bytes.
+These bytes are the *program segment prefix* (PSP).
 
 ## A20
 
-The highest `segment:offset` is `FFFF:FFFF`, or 10FFEFh, slightly more than one
-megabyte. The original PC had 20 address lines and wrapped around to zero.
-Later machines have more, and a switch called the **A20 gate** that chooses
-between wrapping and reaching the extra memory (the *high memory area*).
+The highest `segment:offset` is `FFFF:FFFF`, or 10FFEFh. This is a small
+quantity more than one megabyte. The first PC had 20 address lines, and such
+addresses wrapped to zero. Later machines have more address lines. They have a
+switch, the **A20 gate**, that selects one of two behaviors. The address wraps,
+or it reaches the added memory (the *high memory area*).
 
-Here A20 starts enabled, as it would be with `HIMEM.SYS` loaded. A program can
-change it through port `92h`, the keyboard controller, or `int 15h/24h`.
+In this emulator, A20 is on at the start, as with `HIMEM.SYS`. A program can
+change it through port `92h`, the keyboard controller or `int 15h/24h`.
 
 [← The CPU](02-cpu.md) · [Contents](README.md#contents) · [Ports, interrupts and time →](04-interrupts-and-time.md)

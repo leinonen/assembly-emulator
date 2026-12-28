@@ -2,9 +2,9 @@
 
 [← BIOS and DOS](07-bios-and-dos.md) · [Contents](README.md#contents)
 
-The assembler turns NASM source into the bytes the CPU runs. It is separate
-from the emulator: its only product is a `.COM` image, the same as a file from
-disk would be.
+The assembler changes NASM source into the bytes that the CPU executes. It is
+separate from the emulator. Its only product is a `.COM` image, which is the same
+as a file from a disk.
 
 ```mermaid
 flowchart LR
@@ -18,19 +18,19 @@ flowchart LR
 
 | Stage | File |
 |---|---|
-| Splitting lines into tokens | [`lexer.go`](../../assembler/lexer.go) |
+| Divide lines into tokens | [`lexer.go`](../../assembler/lexer.go) |
 | Macros, conditions, includes | [`preprocessor.go`](../../assembler/preprocessor.go) |
 | Labels, directives and data | [`parser.go`](../../assembler/parser.go) |
 | Registers and memory operands | [`operand.go`](../../assembler/operand.go) |
 | Constant expressions | [`expr.go`](../../assembler/expr.go) |
 | The instruction table | [`table.go`](../../assembler/table.go) |
-| Choosing and writing an encoding | [`encoder.go`](../../assembler/encoder.go) |
+| Select and write an encoding | [`encoder.go`](../../assembler/encoder.go) |
 | The passes | [`assembler.go`](../../assembler/assembler.go) |
 
 ## Finding an encoding
 
-An instruction can often be written in several ways. The table lists the
-possible forms of each mnemonic. These are some for `add`:
+Frequently, an instruction has more than one possible encoding. The table lists
+the possible forms of each mnemonic. These are some forms of `add`:
 
 | Template | Operands | Meaning |
 |---|---|---|
@@ -40,21 +40,25 @@ possible forms of each mnemonic. These are some for `add`:
 | `05 iv` | AX, number | short form for `AX` |
 | `81 /0 iv` | r/m16, number | full-size number |
 
-The encoder takes the first form that fits, so the order in the table decides
-the result. That order is chosen to give the same bytes as NASM: `add ax, 5`
-becomes `83 C0 05`, and `add ax, 500` becomes `05 F4 01`.
+The encoder uses the first form that is correct for the operands. Thus, the order
+in the table controls the result. The order gives the same bytes as NASM. For
+example, `add ax, 5` becomes `83 C0 05`, and `add ax, 500` becomes `05 F4 01`.
 
-A template describes the bytes. `/r` is a ModR/M byte with a register in it,
-`/0` is a ModR/M byte whose register field is part of the opcode, and `ibs` and
-`iv` are numbers of one byte and of full size.
+A template describes the bytes:
+
+- `/r` is a ModR/M byte that contains a register.
+- `/0` is a ModR/M byte. Its register field is part of the opcode.
+- `ibs` is a number of one byte.
+- `iv` is a full-size number.
 
 ## Jumps that change size
 
-A jump to a nearby label takes 2 bytes, and a far one needs more. The assembler
-cannot know which it needs until it knows where the label is, and that depends
-on the sizes of all the jumps in between.
+A jump to a near label uses 2 bytes. A jump to a label that is farther away needs
+more. The assembler must know the address of the label to select the size. But
+that address depends on the sizes of all the jumps before the label.
 
-It solves this by repeating. Each pass uses the addresses from the one before:
+To solve this problem, the assembler does more than one pass. Each pass uses the
+addresses from the previous pass:
 
 ```mermaid
 flowchart TD
@@ -63,21 +67,21 @@ flowchart TD
     B -->|no| C["Final pass: write the bytes"]
 ```
 
-Two jumps could keep undoing each other's work this way, one shrinking as the
-other grows. So there is one rule: **a jump that has needed the long form keeps
-it.** Sizes then settle, usually within a few passes. The assembler reports an
-error if 40 are not enough.
+It is possible that one jump becomes shorter while a different jump becomes
+longer, again and again. One rule prevents this: **if a jump needs the long form
+one time, it keeps the long form.** The sizes then become stable, usually after a
+small number of passes. If 40 passes are not sufficient, the assembler reports an
+error.
 
 ## Try it
 
-The listing shows the result of all this, with addresses and bytes next to the
-source:
+The listing shows the addresses and the bytes adjacent to the source:
 
 ```
 asm-emu asm examples/plasma.asm -o plasma.com -l plasma.lst
 ```
 
-If you have NASM installed, compare its output with ours:
+If NASM is installed, compare its output with the output of `asm-emu`:
 
 ```
 nasm -f bin examples/plasma.asm -o reference.com

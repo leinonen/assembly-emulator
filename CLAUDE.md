@@ -38,6 +38,23 @@ NASM sources run unchanged.
 - Encoder choices should match NASM's output; `fire.asm` and `fx2.asm` in the
   corpus are byte-identical checks.
 
+## Documentation style
+
+Write all documentation (`README.md`, `MANUAL.md`, `docs/`) in Simplified
+Technical English (STE, ASD-STE100):
+
+- Use a maximum of 20 words in an instruction and 25 words in a description.
+- Give one instruction or one topic in each sentence. Use a maximum of six
+  sentences in each paragraph.
+- Use the active voice and simple tenses. Use the imperative for instructions.
+- Use simple, common words, and use one word for one meaning. Keep the correct
+  technical names (registers, mnemonics, chips, DOS/BIOS terms).
+- Do not use idioms, jokes, contractions, semicolons or unnecessary phrasal
+  verbs. Do not omit articles.
+- Use American spelling. Use lists and tables for complex data.
+- Do not change code listings, command output or diagrams only for style.
+  `tests/tutorial_test.go` runs the listings in `docs/tutorial/`.
+
 ## Testing
 
 `go test ./...` (fast). `SINGLESTEP_FULL=1 go test ./tests/singlestep` for

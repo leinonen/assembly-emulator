@@ -1,20 +1,19 @@
 # Part 5 — Making a demo
 
-Five effects do not make a demo. A timeline, transitions, a frame budget
-and a size budget do.
+Five effects are not a demo. A demo also needs a timeline, transitions, a limit
+for the frame time and a limit for the size.
 
 ## 18. Structure and a timeline
 
-A demo is a sequence of parts with a clock. The clock is the frame counter
-you already have, because the flip waits for the retrace: 70 frames is one
-second. Everything else is bookkeeping — a table of parts, each with a
-duration, a setup routine and a per-frame routine, and a transition so parts
-do not just snap into place.
+A demo is a sequence of parts with a clock. You already have the clock: the frame
+counter. The flip waits for the retrace, and thus 70 frames are one second. The
+demo also needs a table of parts. Each part has a duration, a setup routine and a
+routine for each frame. A transition connects the parts.
 
-The transition here is the classic one: keep the palette in a 768-byte
-buffer, and upload it scaled by a brightness that ramps up at the start of a
-part and down at the end. Fading costs nothing per pixel, works with every
-effect, and is why demos feel produced rather than assembled.
+This demo uses a palette fade as the transition. It keeps the palette in a buffer
+of 768 bytes and multiplies it by a brightness when it sends it to the DAC. The
+brightness increases at the start of a part and decreases at the end. The fade
+adds no work for each pixel, and you can use it with all effects.
 
 ```nasm
 ; lesson18.asm - a two-part demo with a timeline and palette fades
@@ -337,44 +336,43 @@ ys:       times NSTARS dw 0
 zs:       times NSTARS dw 0
 ```
 
-That is a demo: parts, a clock, transitions, a clean exit. Adding a third
-part means writing two routines and one line in `parts`. Adding music means
-calling a player routine once per frame from `main`.
+This is a full demo. It has parts, a clock, transitions and a correct exit. To add
+a third part, write two routines and add one line to `parts`. To add music, call a
+player routine from `main` one time for each frame.
 
-The last thing a real intro does is synchronise to the music instead of to
-the frame counter — the player knows which row of the song it is on, and the
-parts read that. [examples/cracktro.asm](../../examples/cracktro.asm) is this
-same skeleton with five effects and an OPL2 player running from the same
-frame tick.
+Real intros usually synchronize to the music, not to the frame counter. The
+player knows the current row of the song, and the parts read that row.
+[examples/cracktro.asm](../../examples/cracktro.asm) has the same structure, with
+five effects and an OPL2 player on the same frame tick.
 
 ## 19. Going faster
 
-When a frame takes too long, work in this order:
+When a frame takes too much time, use these methods in this order:
 
-1. **Do less per pixel.** Six instructions per pixel × 64000 pixels is
-   384000 instructions a frame; at 70 fps that is 27 million instructions a
-   second. The budget is real. Look at the inner loop first, always.
-2. **Move loop-invariant work outward.** Anything depending only on `y` goes
-   in the row loop; anything depending only on the frame goes above it.
-   (`examples/plasma.asm` builds a 320-entry table of the x wave once per
-   frame and then adds one byte per pixel.)
-3. **Replace maths with tables.** Multiplies, divides, square roots and
-   trigonometry all become one `xlat` or one `mov al, [bx+si]`.
-4. **Use the string instructions.** `stosb`/`movsw` combine a store, a
-   pointer increment and (with `rep`) the loop; `lodsb` does the same for
-   reads. `rep movsw` is the fastest memory copy available on a 286, and
-   `rep movsd` on a 386.
-5. **Unroll.** `%rep 4` around the body of an inner loop removes three
-   quarters of the loop overhead. Unroll a whole 320-pixel row and the
-   overhead vanishes at the cost of code size.
-6. **Halve the resolution.** Render 160×100 and double it on the way out, or
-   render every second row and let the copy duplicate it. Most classic
-   effects (fire, plasma, tunnels) were done this way; nobody noticed.
-7. **Only touch what changed.** Starfields erase and redraw individual
-   pixels rather than clearing 64000 bytes; copper bars change nothing at
-   all.
+1. **Do less work for each pixel.** Six instructions for each of 64000 pixels are
+   384000 instructions for each frame. At 70 frames each second, this is 27
+   million instructions each second. Always examine the inner loop first.
+2. **Move constant work out of the loop.** If a value depends only on `y`,
+   calculate it in the row loop. If it depends only on the frame, calculate it
+   above the row loop. For example, `examples/plasma.asm` makes a table of 320
+   entries for the x wave one time for each frame. Then it adds one byte for each
+   pixel.
+3. **Replace arithmetic with tables.** One `xlat` or one `mov al, [bx+si]` can
+   replace a multiply, a divide, a square root or a sine.
+4. **Use the string instructions.** `stosb`/`movsw` store data and increase the
+   pointer. With `rep`, they also do the loop. `lodsb` does the same for reads.
+   `rep movsw` is the fastest memory copy on a 286, and `rep movsd` is the
+   fastest on a 386.
+5. **Unroll the loop.** Put `%rep 4` around the body of an inner loop. This
+   removes three quarters of the loop overhead. If you unroll a full row of 320
+   pixels, there is almost no overhead, but the code is larger.
+6. **Decrease the resolution.** Render 160×100 and double the pixels when you
+   copy them. As an alternative, render each second row and copy it two times.
+   Many well-known effects (fire, plasma, tunnels) used this method.
+7. **Change only the necessary pixels.** A starfield can erase and draw
+   individual pixels and not clear 64000 bytes. Copper bars change no pixels.
 
-Measure rather than guess:
+Measure the speed. Do not guess:
 
 ```
 ./asm-emu run -headless -max-insns 20000000 -stats lesson11.asm
@@ -383,34 +381,33 @@ Measure rather than guess:
 
 ## 20. Size coding
 
-Intros are often size-limited: 4096 bytes, 1024, 256. A `.COM` file has no
-header, so the file *is* the code, and every byte you save is real. The
-tricks, roughly in order of how much they save:
+Many intros have a size limit: 4096 bytes, 1024 bytes or 256 bytes. A `.COM` file
+has no header. Thus, the size of the file is the size of the code and data. These
+methods decrease the size:
 
-- **Exit with `ret`** (1 byte) instead of `mov ax,4C00h` / `int 21h` (5).
-- **`int 20h`** (2 bytes) is the other short exit.
-- **Set mode 13h in three bytes**: `mov al, 13h` / `int 10h` — `AH` is
-  already 0 when DOS starts you.
-- **`push 0A000h` / `pop es`** (4 bytes) beats `mov ax, 0A000h` / `mov es,
-  ax` (5). `push cs` / `pop ds` (2) resets `DS`.
-- **Prefer `AL`/`AX`.** Many instructions have a short accumulator-only
-  form: `xchg ax, reg` and `inc reg` (16-bit) are one byte each.
-- **`xor ax, ax`** (2) instead of `mov ax, 0` (3); `cwd` after it to zero
-  `DX` too.
-- **Use the flags you already have.** `jcxz`, `loop`, `salc`, `sbb al, al`
-  (turn `CF` into 0 or −1) replace whole comparisons.
-- **`xlat`** is one byte for a table lookup that would otherwise be three.
-- **Let bytes wrap** instead of masking: `inc al` costs nothing at 255.
-- **Reuse memory you did not allocate.** The PSP at offset 80h is 128 bytes
-  of scratch; unused BIOS data and the whole segment above your code are
-  free.
-- **Generate data instead of storing it.** A 256-byte sine table costs 256
-  bytes as `db`, or about 40 bytes of FPU code — and the FPU code can make
-  256 entries of anything.
+- **Exit with `ret`** (1 byte), not with `mov ax,4C00h` / `int 21h` (5 bytes).
+- **Exit with `int 20h`** (2 bytes) if you cannot use `ret`.
+- **Set mode 13h in four bytes**: `mov al, 13h` / `int 10h`. `AH` is already 0
+  when DOS starts your program.
+- **Use `push 0A000h` / `pop es`** (4 bytes), not `mov ax, 0A000h` / `mov es, ax`
+  (5 bytes). `push cs` / `pop ds` (2 bytes) resets `DS`.
+- **Use `AL`/`AX` where possible.** Many instructions have a short form for the
+  accumulator. `xchg ax, reg` and 16-bit `inc reg` are one byte each.
+- **Use `xor ax, ax`** (2 bytes), not `mov ax, 0` (3 bytes). A `cwd` after it also
+  sets `DX` to zero.
+- **Use the flags that you already have.** `jcxz`, `loop`, `salc` and `sbb al, al`
+  (changes `CF` into 0 or −1) can replace comparisons.
+- **Use `xlat`.** It does a table lookup in one byte.
+- **Let bytes wrap** and do not use a mask. `inc al` goes from 255 to 0 with no
+  added code.
+- **Use memory that is already there.** The PSP has 128 free bytes at offset 80h.
+  The unused BIOS data and the full segment above your code are also free.
+- **Calculate data and do not store it.** A sine table of 256 bytes uses 256 bytes
+  as `db`, but approximately 40 bytes as FPU code.
 
-The 256-byte intro `memories`, in the corpus this emulator is tested
-against, is a full multi-effect production in one quarter of a kilobyte. It
-is worth disassembling once you can read this guide's listings.
+`memories` is an intro of 256 bytes with more than one effect. It is in the corpus
+that tests this emulator. When you understand the listings in this guide,
+disassemble it and study it.
 
 ---
 

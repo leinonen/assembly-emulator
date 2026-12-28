@@ -1,12 +1,16 @@
 # From `mov` to demoscene
 
-A hands-on guide to writing x86 assembly for `asm-emu`. It starts with a
-program that prints one line of text and ends with a plasma, a fire, copper
-bars, a starfield, a sine scroller and an AdLib tune — the ingredients of a
-1990s DOS intro.
+This is a practical guide to x86 assembly for `asm-emu`. The first program prints
+one line of text. The last programs show a plasma, a fire, copper bars, a
+starfield and a sine scroller, and play an AdLib tune. DOS intros of the 1990s
+used these parts.
 
-Every numbered listing is a complete program. Save it, run it, change a
-number, run it again: that loop is how assembly is learned.
+Each numbered listing is a complete program. To learn assembly, do these steps
+for each listing:
+
+1. Save the listing and run it.
+2. Change a number.
+3. Run the program again and examine the result.
 
 ## Contents
 
@@ -21,44 +25,43 @@ number, run it again: that loop is how assembly is learned.
 
 ## Getting set up
 
-Build the emulator once:
+Build the emulator one time:
 
 ```
 go build -o asm-emu .
 ```
 
-Then, for every listing in this guide:
+Then, use this command for each listing in this guide:
 
 ```
 ./asm-emu run lesson01.asm
 ```
 
-`run` assembles the source in memory and boots it as a DOS `.COM` program.
-Useful flags while you learn:
+`run` assembles the source in memory and starts it as a DOS `.COM` program. These
+flags are useful while you learn:
 
-| Flag | What it does |
+| Flag | Function |
 |------|--------------|
-| `-headless` | no window; console output goes to your terminal |
-| `-stats` | print instruction/cycle counts and the final `CS:IP` |
-| `-max-insns N` | stop after N instructions (rescues infinite loops) |
-| `-screenshot out.png` | write the final screen to a PNG |
-| `-gif out.gif -gif-frames 150` | record an animated GIF (deterministic) |
-| `-speed 8` | run at 8 MHz instead of the default 40 — a 286-ish feel |
+| `-headless` | Runs without a window. Console output goes to your terminal. |
+| `-stats` | Prints the instruction count, the cycle count and the final `CS:IP`. |
+| `-max-insns N` | Stops after N instructions. This stops infinite loops. |
+| `-screenshot out.png` | Writes the final screen to a PNG file. |
+| `-gif out.gif -gif-frames 150` | Records an animated GIF file (deterministic). |
+| `-speed 8` | Runs at 8 MHz, not at the default 40 MHz. This is almost the speed of a 286. |
 
-In the window **F12** quits the emulator; every other key, ESC included, is
-delivered to your program. Graphics programs in this guide quit on ESC.
+Push **F12** to close the window. Your program receives all other keys, and this
+includes ESC. The graphics programs in this guide stop when you push ESC.
 
-You can also assemble to a real `.COM` file, with an optional listing file
-that shows the bytes each line produced:
+You can also assemble to a real `.COM` file. The optional listing file shows the
+bytes for each source line:
 
 ```
 ./asm-emu asm lesson01.asm -o lesson01.com -l lesson01.lst
 ```
 
-The syntax is NASM's, so anything you learn here transfers to real NASM and
-to real DOS machines. [MANUAL.md](../../MANUAL.md) is the reference for the
-assembler, the instruction set, the BIOS/DOS calls and the I/O ports; this
-guide is the tour.
+The syntax is the NASM syntax. Thus, you can use the same source with real NASM
+and on real DOS machines. [MANUAL.md](../../MANUAL.md) is the reference for the
+assembler, the instruction set, the BIOS/DOS calls and the I/O ports.
 
 ---
 

@@ -4,10 +4,10 @@
 
 ## Ports
 
-`in` and `out` address devices by a 16-bit port number. The
-[bus](../../emulator/io/bus.go) keeps a table from port number to device, and
-passes each byte along. A port with no device reads as `FFh` and ignores
-writes, as an empty slot in a real machine would.
+`in` and `out` use a 16-bit port number to address a device. The
+[bus](../../emulator/io/bus.go) has a table from port number to device and sends
+each byte to the correct device. A port with no device reads as `FFh` and
+ignores writes. An empty slot in a real machine does the same.
 
 ```mermaid
 flowchart LR
@@ -22,18 +22,19 @@ flowchart LR
     BUS -->|"other"| OPEN["reads FFh"]
 ```
 
-A few more ranges (DMA, POST codes, the joystick) are mapped to stubs that
+Some other ranges (DMA, POST codes, the joystick) connect to stubs. The stubs
 ignore writes and return a fixed value.
 
 Many devices have more registers than ports. They use an **index and data**
-pair: write the register number to the first port, then the value to the
-second. The palette, for example, uses `3C8h` as index and `3C9h` as data.
+pair. Write the register number to the first port. Then write the value to the
+second port. For example, the palette uses `3C8h` for the index and `3C9h` for
+the data.
 
 ## What an interrupt does
 
-An interrupt makes the CPU drop what it is doing, run a handler, and come back.
-Hardware can cause one, and so can the `int` instruction. Either way, these
-steps follow:
+When an interrupt occurs, the CPU stops its current work, runs a handler and
+returns. Hardware can cause an interrupt, and the `int` instruction can also
+cause one. The steps are the same:
 
 ```
  1. look up the handler      IP = word at n × 4,  CS = word at n × 4 + 2
@@ -48,15 +49,15 @@ steps follow:
  4. run the handler          it ends with iret, which pops all three
 ```
 
-Because `iret` restores `FLAGS`, a service that reports success or failure in
-the carry flag has to change the *saved* copy on the stack. The BIOS and DOS
-code does this in its `setCF` helpers.
+`iret` restores `FLAGS`. Thus, a service that gives its result in the carry flag
+must change the *saved* copy on the stack. The `setCF` helpers in the BIOS and
+DOS code do this.
 
 ## The interrupt controller
 
-Several devices may want attention at once. The
-[PIC](../../emulator/io/pic.go) (two 8259A chips) sorts that out with three
-sets of bits per chip:
+More than one device can request an interrupt at the same time. The
+[PIC](../../emulator/io/pic.go) (two 8259A chips) selects one of them. Each chip
+uses three sets of bits:
 
 ```mermaid
 flowchart TD
@@ -71,24 +72,26 @@ flowchart TD
 ```
 
 The last step is the **end of interrupt** (EOI). A handler that replaces the
-BIOS one and forgets it will see exactly one interrupt and then silence.
+BIOS handler must also send the EOI. If it does not, the program receives one
+interrupt and no more.
 
 | IRQ | Vector | Device |
 |---|---|---|
 | 0 | `08h` | timer |
 | 1 | `09h` | keyboard |
 | 2 | – | connects the second chip |
-| 8-15 | `70h`-`77h` | second chip (nothing here raises these) |
+| 8-15 | `70h`-`77h` | second chip (no device in the emulator raises these) |
 
-The CPU checks for a pending interrupt after each instruction, and between the
-repetitions of a `rep` instruction. The one instruction after `sti` or
-`mov ss, ax` is protected, which makes `sti` / `hlt` and `mov ss` / `mov sp`
-safe pairs.
+The CPU looks for a pending interrupt after each instruction, and between the
+repetitions of a `rep` instruction. It does not accept an interrupt immediately
+after `sti` or `mov ss, ax`. It executes one more instruction first. Thus, the
+pairs `sti` / `hlt` and `mov ss` / `mov sp` are safe.
 
 ## The timer
 
-The [PIT](../../emulator/io/pit.go) counts down at 1,193,182 Hz. When a
-channel's counter runs out it reloads and starts again:
+The [PIT](../../emulator/io/pit.go) counts down at 1,193,182 Hz. When the
+counter of a channel gets to its end, the channel loads the counter again and
+continues:
 
 ```
         1,193,182 Hz
@@ -96,10 +99,11 @@ channel's counter runs out it reloads and starts again:
            reload
 ```
 
-Channel 0 raises IRQ 0 each time, 18.2 times per second unless reprogrammed.
-Channel 2 makes the [speaker's](06-sound.md) tone.
+Channel 0 raises IRQ 0 each time. The default rate is 18.2 times each second,
+and a program can change it. Channel 2 makes the tone of the
+[speaker](06-sound.md).
 
-The BIOS handler for `int 08h` shows how a timer tick reaches a program:
+The BIOS handler for `int 08h` shows how a timer tick gets to a program:
 
 ```mermaid
 sequenceDiagram
@@ -119,14 +123,14 @@ sequenceDiagram
     ROM-->>CPU: iret, program continues
 ```
 
-`int 1Ch` does nothing by default. It exists so that programs can hook it
-without having to deal with the PIC.
+By default, `int 1Ch` does nothing. Programs can hook it, and then they do not
+have to control the PIC.
 
 ## The keyboard
 
-The keyboard does not send characters. It sends a **scancode** when a key goes
-down, and the same code plus `80h` when it comes up. Turning these into letters
-is the BIOS's work.
+The keyboard does not send characters. It sends a **scancode** when you push a
+key. When you release the key, it sends the same code plus `80h`. The BIOS
+changes these codes into letters.
 
 ```mermaid
 sequenceDiagram
@@ -148,37 +152,38 @@ sequenceDiagram
     B-->>P: AX = 1E61h
 ```
 
-The controller holds one byte at a time, and the next one raises IRQ 1 only
-after port `60h` has been read. The BIOS buffer holds 15 keys: one of its 16
-slots stays empty so that "full" can be told apart from "empty". Games hook
-`int 09h` and read port `60h` themselves, since the buffer cannot tell them
-which keys are being held down.
+The controller holds one byte at a time. The next byte raises IRQ 1 only after a
+program reads port `60h`. The BIOS buffer has 16 slots but holds only 15 keys.
+One slot stays empty, because "full" and "empty" must be different. The buffer
+does not show which keys are down at this time. Thus, games hook `int 09h` and
+read port `60h` directly.
 
-Key presses arrive from the window's goroutine, which only adds them to a
-locked queue. The machine's own goroutine takes them out as the clock advances
-and raises the interrupt, so nothing else ever touches the PIC.
+Key events come from the goroutine of the window. This goroutine only adds them
+to a queue with a lock. The goroutine of the machine removes them as the clock
+moves forward, and it raises the interrupt. Thus, no other goroutine uses the
+PIC.
 
-Held keys repeat after 250 ms, 30 times per second, measured on the
-virtual clock.
+If you hold a key, it repeats after 250 ms, 30 times each second. The virtual
+clock measures these times.
 
 ## The virtual clock
 
-Each instruction has a rough cost in cycles. The clock runs at 40 MHz unless
-`-speed` says otherwise.
+Each instruction has an approximate cost in cycles. The clock runs at 40 MHz,
+unless you set a different `-speed`.
 
 | Instruction | Cycles |
 |---|---|
 | most instructions | 2 |
-| taken short conditional jump | 4 |
-| string instruction, per repetition | 4 |
+| short conditional jump, when it jumps | 4 |
+| string instruction, for each repetition | 4 |
 | multiply | 10, plus 2 for a memory operand |
 | divide | 20, plus 2 for a memory operand |
 | x87 | 20, plus 2 for a memory operand |
-| each `in` or `out` | about 1 µs: 40 at 40 MHz |
+| each `in` or `out` | approximately 1 µs: 40 at 40 MHz |
 
-This is not a model of a 386's real timings. It gives the program a steady,
-plausible sense of time. The port cost matters more than it seems: old sound
-code waits by reading a port a fixed number of times.
+This is not a model of the real 386 timing. It gives the program a stable and
+realistic time source. The port cost is important, because old sound code reads
+a port a fixed number of times to make a delay.
 
 All other rates come from the same counter. At 40 MHz:
 
@@ -189,10 +194,10 @@ All other rates come from the same counter. At 40 MHz:
 | screen frame (70 Hz) | 571,428 cycles |
 | default timer tick (18.2 Hz) | 2.2 million cycles |
 
-### Waiting without spinning
+### How the machine waits
 
-`hlt` stops the CPU until the next interrupt. Rather than step through millions
-of idle cycles, `Machine.idle` jumps towards the next event:
+`hlt` stops the CPU until the next interrupt. The emulator does not step through
+millions of idle cycles. `Machine.idle` jumps to the next event:
 
 ```mermaid
 flowchart TD
@@ -204,19 +209,19 @@ flowchart TD
     I -->|yes| R["Wake up and run the handler"]
 ```
 
-The 1 ms limit keeps the keyboard responsive. If a program halts with
-interrupts disabled, nothing can wake it, just as on a real PC.
+The 1 ms limit keeps the keyboard response fast. If a program halts with
+interrupts disabled, nothing can start it again. A real PC does the same.
 
 ### Matching real time
 
-`Machine.Run` executes 1 ms of virtual time, then sleeps if it is ahead of the
-host's clock. If it falls more than 200 ms behind, it gives up on the lost time
-rather than racing to catch up.
+`Machine.Run` executes 1 ms of virtual time. Then, if it is ahead of the host
+clock, it sleeps. If it is more than 200 ms behind, it does not try to recover
+the lost time.
 
-With `-speed unlimited`, the sleeping is skipped and the virtual clock is left
-as it is. A program sees the same number of cycles per frame either way. Since
-devices never look at the host's clock, a recording made with `-gif` or `-wav`
-gives the same result each time. The exception is a program that asks for the
-time of day, which does come from the host.
+With `-speed unlimited`, the machine does not sleep, but the virtual clock does
+not change. A program sees the same number of cycles for each frame. Devices
+never use the host clock. Thus, `-gif` and `-wav` give the same result each time.
+There is one exception: the time of day comes from the host. A program that
+reads it can give different results.
 
 [← Memory](03-memory.md) · [Contents](README.md#contents) · [Video →](05-video.md)

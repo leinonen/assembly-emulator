@@ -2,9 +2,9 @@
 
 [← Ports, interrupts and time](04-interrupts-and-time.md) · [Contents](README.md#contents) · [Sound →](06-sound.md)
 
-There is no "draw" command in this machine. A program stores bytes in video
-memory, and the graphics card turns that memory into a picture 70 times per
-second. The meaning of the bytes depends on the video mode.
+This machine has no "draw" command. A program stores bytes in video memory. The
+graphics card changes that memory into a picture 70 times each second. The video
+mode gives the meaning of the bytes.
 
 ```mermaid
 flowchart LR
@@ -18,12 +18,12 @@ flowchart LR
     FRAME --> OUT["Window, PNG or GIF"]
 ```
 
-All of it is in [`emulator/io/vga.go`](../../emulator/io/vga.go).
+All of this code is in [`emulator/io/vga.go`](../../emulator/io/vga.go).
 
 ## Text mode
 
-Mode 3 is 80 columns by 25 rows, at `B800:0000`. Each cell takes two bytes: a
-character code and its colours.
+Mode 3 has 80 columns and 25 rows, at `B800:0000`. Each cell uses two bytes: a
+character code and its colors.
 
 ```
   B800:0000   0001   0002   0003
@@ -40,14 +40,14 @@ character code and its colours.
   offset of a cell = (row × 80 + column) × 2
 ```
 
-The renderer draws each character from an 8×16 pixel font, giving a 640×400
-picture. Characters use code page 437, the original PC set with its box-drawing
-symbols.
+The renderer draws each character from an 8×16 pixel font. The result is a
+640×400 picture. Characters use code page 437. This is the character set of the
+first PC, and it includes symbols to draw boxes.
 
 ## Mode 13h
 
-320×200 with one byte per pixel. This is the mode nearly every example uses,
-because the arithmetic could not be simpler:
+This mode has 320×200 pixels, with one byte for each pixel. Almost all the
+examples use this mode, because the arithmetic is very simple:
 
 ```
         x = 0                         319
@@ -61,13 +61,14 @@ because the arithmetic could not be simpler:
        └─────────────────────────────────┘
 ```
 
-The byte is not a colour but a position in the **palette**.
+The byte is not a color. It is an index into the **palette**.
 
 ## The palette
 
-The DAC holds 256 colours, each with 6 bits (0-63) of red, green and blue. To
-change one, write its number to port `3C8h`, then three values to `3C9h`. The
-index then moves on by itself, so a whole palette can be sent in one go.
+The DAC contains 256 colors. Each color has 6 bits (0-63) of red, green and
+blue. To change a color, write its number to port `3C8h`. Then write three
+values to `3C9h`. The index increases automatically. Thus, a program can send a
+full palette in one sequence.
 
 ```
   pixel byte         DAC                        screen
@@ -77,26 +78,26 @@ index then moves on by itself, so a whole palette can be sent in one go.
                         R    G    B     each 0-63, widened to 0-255
 ```
 
-Changing one palette entry recolours every pixel that uses it. Fades and colour
-cycling work this way, without touching the pixels.
+A change to one palette entry changes the color of all pixels that use it. Fades
+and color cycles use this function and do not change the pixels.
 
-In 16-colour and text modes there is one more step. The **attribute
-controller** first maps the 4-bit colour to a DAC entry.
+The 16-color modes and the text modes have one more step. The **attribute
+controller** first maps the 4-bit color to a DAC entry.
 
 ## Planes
 
-The VGA's 256 KB does not fit in the 64 KB window at `A000`. The card stores it
-as four **planes** of 64 KB that share the same addresses. How a CPU address is
-spread over the planes is what separates the modes:
+The VGA has 256 KB of memory, but the window at `A000` has only 64 KB. Thus, the
+card stores the data in four **planes** of 64 KB that share the same addresses.
+Each mode maps a CPU address to the planes in a different way:
 
 | Arrangement | Used by | A CPU address selects |
 |---|---|---|
-| chain-4 | mode 13h | plane = low two bits, position = the rest |
+| chain-4 | mode 13h | plane = low two bits, position = the other bits |
 | odd/even | text and CGA modes | plane 0 for even addresses, plane 1 for odd |
-| planar | modes 0Dh-12h, "Mode X" | the same position in all planes at once |
+| planar | modes 0Dh-12h, "Mode X" | the same position in all planes at the same time |
 
-Chain-4 makes the planes invisible. Neighbouring pixels land in different
-planes, but the program sees a simple row of bytes:
+Chain-4 hides the planes. Adjacent pixels go to different planes, but the
+program sees a simple row of bytes:
 
 ```
   CPU offset     0    1    2    3    4    5    6    7
@@ -107,8 +108,8 @@ planes, but the program sees a simple row of bytes:
 
 ### Planar writes
 
-In the 16-colour modes a pixel's colour is spread out, with one bit in each
-plane. One byte per plane covers eight pixels:
+In the 16-color modes, each plane contains one bit of the color of a pixel. One
+byte in each plane contains data for eight pixels:
 
 ```
               pixel 0 1 2 3 4 5 6 7
@@ -120,9 +121,9 @@ plane. One byte per plane covers eight pixels:
                     └─ 1101b = colour 13 (plane 3 is the high bit)
 ```
 
-One write from the CPU can update all four planes. Reading a byte first loads
-the **latches**, one byte per plane, and a write can then mix new data with
-them:
+One write from the CPU can update all four planes. When the CPU reads a byte, the
+card first loads the **latches**, one byte for each plane. A subsequent write can
+mix new data with the latches:
 
 ```mermaid
 flowchart LR
@@ -136,19 +137,22 @@ flowchart LR
     MM --> P["Planes"]
 ```
 
-The diagram shows write mode 0. The other modes are shortcuts: mode 1 copies
-the latches straight to memory, which moves four bytes at a time. Mode 2 treats
-the CPU byte as a colour, and mode 3 uses it as an extra mask.
+The diagram shows write mode 0. The other modes are shorter paths:
 
-**Mode X** is mode 13h with chain-4 switched off. Each byte is still one pixel,
-but the program picks the plane with the map mask. In exchange it can use all
-256 KB, enough for several screens. The CRTC's start address chooses which part
-is visible, giving instant page flips and smooth scrolling.
+- Mode 1 copies the latches directly to memory. This moves four bytes at a time.
+- Mode 2 uses the CPU byte as a color.
+- Mode 3 uses the CPU byte as an added mask.
+
+**Mode X** is mode 13h with chain-4 off. Each byte is still one pixel, but the
+program selects the plane with the map mask. As a result, the program can use all
+256 KB. This is sufficient for more than one screen. The start address in the
+CRTC selects the visible part. Thus, a program can change pages immediately and
+scroll smoothly.
 
 ## The beam
 
-A monitor draws the picture line by line and then returns to the top. That
-return is the **vertical retrace**. Port `3DAh` tells where the beam is:
+A monitor draws the picture line by line and then goes back to the top. This
+return is the **vertical retrace**. Port `3DAh` gives the position of the beam:
 
 ```
    one frame = 1/70 s = 449 lines
@@ -162,9 +166,12 @@ return is the **vertical retrace**. Port `3DAh` tells where the beam is:
   └─────────────────────────────────────┘
 ```
 
-A program that draws while the beam is moving down shows half of the old
-picture and half of the new. The cure is to draw in ordinary memory, wait for
-the retrace, and copy the result:
+If a program draws while the beam moves down, the screen shows parts of the old
+picture and the new picture. To prevent this, do these steps:
+
+1. Draw in ordinary memory.
+2. Wait for the retrace.
+3. Copy the result to video memory.
 
 ```nasm
     mov dx, 3DAh
@@ -178,12 +185,13 @@ the retrace, and copy the result:
 
 ### When the emulator draws
 
-The beam's position is only a counter. No pixels are produced while it moves.
-At the start of each vertical retrace, the whole picture is rendered in one
-step from the contents of video memory and the registers at that moment.
+The position of the beam is only a counter. The emulator makes no pixels while
+the beam moves. At the start of each vertical retrace, it renders the full
+picture in one step. It uses the contents of video memory and the registers at
+that time.
 
-The window runs in its own goroutine at its own refresh rate, and picks up the
-most recent finished frame:
+The window runs in its own goroutine at its own refresh rate. It gets the most
+recent complete frame:
 
 ```mermaid
 sequenceDiagram
@@ -201,9 +209,9 @@ sequenceDiagram
     end
 ```
 
-This has one visible consequence: changing the palette or the scroll position
-*halfway down* the screen does not split the picture. The whole frame gets the
-values in force when the retrace starts. The CRTC's line-compare register does
-give a split screen in Mode X, because the renderer handles it.
+This has one visible effect. A change to the palette or the scroll position
+*in the middle of* a frame does not split the picture. The full frame uses the
+values at the start of the retrace. The line-compare register of the CRTC does
+split the screen in Mode X, because the renderer implements it.
 
 [← Ports, interrupts and time](04-interrupts-and-time.md) · [Contents](README.md#contents) · [Sound →](06-sound.md)
