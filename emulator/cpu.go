@@ -1,6 +1,9 @@
 package emulator
 
-import "fmt"
+import (
+	"fmt"
+	"sync/atomic"
+)
 
 // Model selects the few places where 8088 and 386 semantics differ
 // (shift-count masking, PUSH SP, divide-fault return address, ...).
@@ -127,7 +130,7 @@ type CPU struct {
 	snapSegs  [6]uint16
 	snapFlags uint32
 
-	stopped bool
+	stopped atomic.Bool // set by Stop, possibly from another goroutine
 }
 
 // cpuException is panicked by raise() and recovered in execute().
@@ -442,10 +445,10 @@ func (c *CPU) fetchImm(w int) uint32 {
 
 // ---- execution ----------------------------------------------------------
 
-// Stop requests the run loop to exit.
-func (c *CPU) Stop()         { c.stopped = true }
-func (c *CPU) Stopped() bool { return c.stopped }
-func (c *CPU) ClearStop()    { c.stopped = false }
+// Stop requests the run loop to exit. It may be called from any goroutine.
+func (c *CPU) Stop()         { c.stopped.Store(true) }
+func (c *CPU) Stopped() bool { return c.stopped.Load() }
+func (c *CPU) ClearStop()    { c.stopped.Store(false) }
 
 // Step executes one instruction (a REP string instruction counts as one,
 // unless interrupted by a pending IRQ) and then delivers a pending
@@ -507,7 +510,7 @@ func (c *CPU) Step() error {
 
 // Run executes until halted, stopped, or an emulator fault occurs.
 func (c *CPU) Run() error {
-	for !c.stopped {
+	for !c.stopped.Load() {
 		if err := c.Step(); err != nil {
 			return err
 		}
@@ -518,7 +521,7 @@ func (c *CPU) Run() error {
 // RunCycles executes until at least n more cycles have elapsed.
 func (c *CPU) RunCycles(n uint64) error {
 	target := c.Cycles + n
-	for c.Cycles < target && !c.stopped {
+	for c.Cycles < target && !c.stopped.Load() {
 		if err := c.Step(); err != nil {
 			return err
 		}

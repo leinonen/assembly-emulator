@@ -287,7 +287,8 @@ func (m *Machine) Run() error {
 	return nil
 }
 
-// Stop halts execution.
+// Stop asks Run to return; it may be called from any goroutine. Wait for Run
+// before reading the machine's state.
 func (m *Machine) Stop() { m.CPU.Stop() }
 
 // KeyDown / KeyUp inject scancode-set-1 keys from a host front end.

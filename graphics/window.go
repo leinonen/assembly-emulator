@@ -22,7 +22,7 @@ type game struct {
 	frame    emio.Frame
 	lastN    uint64
 	img      *ebiten.Image
-	done     chan error
+	done     chan struct{} // closed when the machine goroutine has ended
 	err      error
 	mu       sync.Mutex
 	finished bool
@@ -33,7 +33,7 @@ type game struct {
 // window is closed, or F12 is pressed.
 func Run(m *machine.Machine, title string) error {
 	m.RenderFrames = true
-	g := &game{m: m, done: make(chan error, 1), title: title}
+	g := &game{m: m, done: make(chan struct{}), title: title}
 	ebiten.SetWindowTitle(title)
 	ebiten.SetWindowSize(320*Scale, 200*Scale)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
@@ -46,9 +46,11 @@ func Run(m *machine.Machine, title string) error {
 		g.finished = true
 		g.err = err
 		g.mu.Unlock()
+		close(g.done)
 	}()
 	err := ebiten.RunGame(g)
 	m.Stop()
+	<-g.done // callers read the exit code, screen and audio next
 	if err != nil && err != ebiten.Termination {
 		return err
 	}
