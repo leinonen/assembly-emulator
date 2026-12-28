@@ -47,6 +47,9 @@ func NewPIT(pic *PIC, cpuHz uint64) *PIT {
 // SetCPUHz changes the CPU clock used to derive PIT ticks.
 func (p *PIT) SetCPUHz(hz uint64) { p.cpuHz = hz }
 
+// CPUHz returns the CPU clock used to derive PIT ticks.
+func (p *PIT) CPUHz() uint64 { return p.cpuHz }
+
 // Advance accounts for CPU cycles and fires channel 0 as needed.
 func (p *PIT) Advance(cycles uint64) {
 	p.accum += cycles * PITClock

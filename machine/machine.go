@@ -74,7 +74,6 @@ func New(opts Options) *Machine {
 	m.CPU.Bus = m.Bus
 	m.PIC = emio.NewPIC()
 	m.PIT = emio.NewPIT(m.PIC, opts.CPUHz)
-	bios.RegisterClock(m.PIT, opts.CPUHz)
 	m.KBD = emio.NewKeyboard(m.PIC, opts.CPUHz)
 	m.KBD.SetA20(&m.Mem.A20)
 	m.VGA = emio.NewVGA(opts.CPUHz)

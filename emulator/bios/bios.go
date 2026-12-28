@@ -383,7 +383,7 @@ func (b *BIOS) int15(c *emulator.CPU) bool {
 
 func (b *BIOS) cpuHz() uint64 {
 	if b.M.PIT != nil {
-		return pitHz(b.M.PIT)
+		return b.M.PIT.CPUHz()
 	}
 	return 40000000
 }
