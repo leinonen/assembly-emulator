@@ -2,7 +2,8 @@ package io
 
 // PIC models a pair of cascaded 8259A interrupt controllers well enough
 // for DOS software: IRQ masking, EOI, and vector lookup. IRQ0-7 map to
-// vectors 08h-0Fh and IRQ8-15 to 70h-77h.
+// vectors 08h-0Fh and IRQ8-15 to 70h-77h. It has no lock: only the machine
+// goroutine may use it.
 type PIC struct {
 	imr     [2]uint8 // interrupt mask registers
 	irr     [2]uint8 // pending requests
