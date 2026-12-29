@@ -244,10 +244,10 @@ func (b *BIOS) writeCharAt(page, x, y int, ch, attr uint8, setAttr bool) {
 	}
 	for gy := 0; gy < h; gy++ {
 		var bits uint8
-		if h == 16 {
+		if h <= 8 {
+			bits = font.CP437Font8x8[ch][gy]
+		} else if gy < 16 {
 			bits = font.CP437Font[ch][gy]
-		} else {
-			bits = font.CP437Font[ch][gy*2]
 		}
 		for gx := 0; gx < 8; gx++ {
 			px, py := x*8+gx, y*h+gy

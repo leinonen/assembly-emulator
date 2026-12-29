@@ -113,9 +113,7 @@ func Install(m *Machine) *BIOS {
 	var f8 [256 * 8]byte
 	for ch := 0; ch < 256; ch++ {
 		copy(f16[ch*16:], font.CP437Font[ch][:])
-		for y := 0; y < 8; y++ {
-			f8[ch*8+y] = font.CP437Font[ch][y*2]
-		}
+		copy(f8[ch*8:], font.CP437Font8x8[ch][:])
 	}
 	rom(romFont8x16, f16[:])
 	rom(romFont8x8, f8[:])

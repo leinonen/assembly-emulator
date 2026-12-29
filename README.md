@@ -122,7 +122,7 @@ The `examples/` directory contains demos for mode 13h. To run a demo, use
 | **[tunnel](examples/tunnel.asm)** — angle and depth tables from the x87 (FPATAN, FSQRT)<br>![tunnel](examples/gifs/tunnel.gif) | **[rotozoom](examples/rotozoom.asm)** — a texture that turns and zooms in 8.8 fixed point<br>![rotozoom](examples/gifs/rotozoom.gif) |
 | **[cube](examples/cube.asm)** — a 3D wireframe cube that turns<br>![cube](examples/gifs/cube.gif) | **[starfield](examples/starfield.asm)** — perspective starfield with rotation<br>![starfield](examples/gifs/starfield.gif) |
 | **[sine_scroller](examples/sine_scroller.asm)** — text on a sine wave in the BIOS font<br>![sine_scroller](examples/gifs/sine_scroller.gif) | **[bouncing-line](examples/bouncing-line.asm)** — Bresenham line, double buffer and VSync<br>![bouncing-line](examples/gifs/bouncing-line.gif) |
-| **[cracktro](examples/cracktro.asm)** — crack intro with DAC copper bars, a starfield, typewriter pages, a sine scroller and a three-channel AdLib (OPL2) tune<br>![cracktro](examples/gifs/cracktro.gif) | |
+| **[cracktro](examples/cracktro.asm)** — crack intro with DAC copper bars, a starfield, typewriter pages, a sine scroller and a three-channel AdLib (OPL2) tune<br>![cracktro](examples/gifs/cracktro.gif) | **[uwloader](examples/uwloader.asm)** — port of the Underworld BBS loader (1994) by Air Richter, moon by Pinball Wizard, with flames, stars and text that folds<br>![uwloader](examples/gifs/uwloader.gif) |
 
 These examples have no GIF:
 
@@ -154,6 +154,15 @@ asm-emu run SQUID1.COM
 Push ESC to stop the intro. The archive also contains the source, but the source
 uses TASM syntax. The assembler does not accept it.
 
+The file [examples/uwloader.asm](examples/uwloader.asm) is a port of the
+**Underworld BBS loader** from 1994. It shows flames, stars, a moon and text that
+folds. The original source uses TASM syntax and is in
+[uwloader.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/uwloader.zip).
+
+Air Richter of HaRDCoDE wrote the original code, and Pinball Wizard drew the moon.
+All rights to the original work stay with them. The original archive does not
+contain a license.
+
 ## Testing
 
 ```
@@ -175,3 +184,16 @@ in `~/.cache/asm-emu/`. For the exact locations, refer to
 - The loader does not accept `.EXE` files at this time.
 - The assembler does not accept MASM or TASM syntax.
 - The time source is a simple virtual clock. It is not cycle-accurate.
+
+## License
+
+This project uses the [MIT License](LICENSE). The license does not apply to these
+files, because they contain the work of other authors:
+
+| File | Authors |
+|------|---------|
+| `examples/uwloader.asm`, `examples/gifs/uwloader.gif` | Air Richter (code) and Pinball Wizard (moon) |
+| `docs/images/squid1.png` | cld and The Doctor (the SQUID1 intro) |
+
+The 8x8 font in `font/cp437font8x8.go` is in the public domain. It comes from the
+`fntcol16` collection by Joseph Gil.

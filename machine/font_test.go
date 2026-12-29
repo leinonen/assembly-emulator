@@ -19,9 +19,9 @@ func TestROMFont8x8(t *testing.T) {
 			return
 		}
 		for i := 0; i < count; i++ {
-			var want, got [8]byte
+			want := font.CP437Font8x8[first+i]
+			var got [8]byte
 			for y := range want {
-				want[y] = font.CP437Font[first+i][y*2]
 				got[y] = m.Mem.Read8(emulator.Linear(seg, uint32(off)+uint32(i*8+y)))
 			}
 			if got != want {

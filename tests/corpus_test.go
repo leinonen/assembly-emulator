@@ -3,6 +3,7 @@
 package tests
 
 import (
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"strings"
@@ -201,6 +202,66 @@ func TestSquid1(t *testing.T) {
 	m.TypeKey(0x01, false) // ESC
 	if err := m.Run(); err != nil {
 		t.Fatal(err)
+	}
+	if !m.Exited() {
+		t.Error("ESC did not end the intro")
+	}
+}
+
+// pollTap calls a function at each read of the keyboard data port.
+type pollTap struct {
+	*emio.Keyboard
+	poll func()
+}
+
+func (p pollTap) In8(port uint16) uint8 {
+	p.poll()
+	return p.Keyboard.In8(port)
+}
+
+// TestUWLoaderPort hashes the video memory and the palette for the first 600
+// passes of the main loop of examples/uwloader.asm, which reads port 60h once
+// per pass. The expected hash is from frames that were identical to those of
+// the original UWLOADER.EXE. Then it checks that ESC ends the program.
+func TestUWLoaderPort(t *testing.T) {
+	t.Parallel()
+	const (
+		src    = "../examples/uwloader.asm"
+		frames = 600
+		want   = uint64(0x8e4ff55653786957)
+	)
+	text, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := assembler.Assemble(text, assembler.Options{Filename: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := machine.New(machine.Options{Unlimited: true, Root: t.TempDir(), Clock: fixedClock, MaxInsns: 400_000_000})
+	h, n := fnv.New64a(), 0
+	m.Bus.Map(0x60, 0x60, pollTap{m.KBD, func() {
+		if n++; n > frames {
+			return
+		}
+		for p := range m.VGA.Planes {
+			h.Write(m.VGA.Planes[p][:])
+		}
+		for _, rgb := range m.VGA.DAC {
+			h.Write(rgb[:])
+		}
+		if n == frames {
+			m.KeyDown(0x01, false) // hold ESC: the program polls once per frame
+		}
+	}})
+	if err := m.LoadCOM(image, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Sum64(); n < frames || got != want {
+		t.Errorf("hash of %d frames = %#x, want %#x", min(n, frames), got, want)
 	}
 	if !m.Exited() {
 		t.Error("ESC did not end the intro")
