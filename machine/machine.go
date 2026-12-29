@@ -165,8 +165,12 @@ func (m *Machine) snapshotFrame() {
 	m.frameN++
 }
 
-// ForceFrame renders the current screen state immediately.
-func (m *Machine) ForceFrame() { m.snapshotFrame() }
+// ForceFrame renders the current screen state immediately, with the current
+// palette on the full picture.
+func (m *Machine) ForceFrame() {
+	m.VGA.SettlePalette()
+	m.snapshotFrame()
+}
 
 // Frame returns a copy of the latest rendered frame and its sequence number.
 func (m *Machine) Frame(dst *emio.Frame) uint64 {

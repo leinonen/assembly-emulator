@@ -34,6 +34,14 @@ type VGA struct {
 	dacMask     uint8
 	dacReadMode bool
 
+	// Palette history of the current frame. The picture is rendered in one
+	// go at vertical retrace, so palette changes made while the beam was
+	// drawing are logged and replayed per scanline (raster effects).
+	frameDAC [256][3]uint8 // palette when the frame started
+	dacLog   []dacWrite    // changes since then, in beam order
+	lineDAC  [256][3]uint8 // renderer's palette for the scanline being drawn
+	dacNext  int           // next dacLog entry to replay
+
 	// BIOS-visible mode number (set by INT 10h); used by the renderer.
 	Mode uint8
 
@@ -46,6 +54,18 @@ type VGA struct {
 	Frames     uint64
 	OnVBlank   func()
 }
+
+// dacWrite is a palette change that shows from the given scanline on.
+type dacWrite struct {
+	line  uint16
+	index uint8
+	rgb   [3]uint8
+}
+
+const (
+	visibleLines = 400 // scanlines of picture in a 449-line frame
+	totalLines   = 449
+)
 
 func NewVGA(cpuHz uint64) *VGA {
 	v := &VGA{cpuHz: cpuHz}
@@ -65,7 +85,7 @@ func (v *VGA) SetCPUHz(hz uint64) {
 // scanlines has a horizontal blank in its last 20%.
 func (v *VGA) setTiming(refresh uint64) {
 	v.frameLen = v.cpuHz / refresh
-	v.lineLen = v.frameLen / 449
+	v.lineLen = v.frameLen / totalLines
 	v.vblankFrom = v.frameLen * 92 / 100
 }
 
@@ -78,6 +98,7 @@ func (v *VGA) Advance(cycles uint64) {
 		if v.OnVBlank != nil {
 			v.OnVBlank()
 		}
+		v.SettlePalette()
 	}
 	if v.framePos >= v.frameLen {
 		v.framePos %= v.frameLen
@@ -103,6 +124,35 @@ func (v *VGA) inHBlank() bool {
 		return false
 	}
 	return v.framePos%v.lineLen >= v.lineLen*80/100
+}
+
+// writeDAC changes a palette entry and logs it for the scanline under the
+// beam. A line has one palette: changes during its horizontal blank count
+// for the next line. v.mu must be held.
+func (v *VGA) writeDAC(i uint8, rgb [3]uint8) {
+	v.DAC[i] = rgb
+	if v.InVBlank() || v.lineLen == 0 {
+		v.frameDAC[i] = rgb // shows from the top of the next frame
+		return
+	}
+	line := v.framePos / v.lineLen
+	if v.inHBlank() {
+		line++
+	}
+	v.dacLog = append(v.dacLog, dacWrite{uint16(line), i, rgb})
+}
+
+// SettlePalette forgets the palette history, so that the whole picture
+// renders with the current palette.
+func (v *VGA) SettlePalette() {
+	v.mu.Lock()
+	v.settlePalette()
+	v.mu.Unlock()
+}
+
+func (v *VGA) settlePalette() {
+	v.frameDAC = v.DAC
+	v.dacLog = v.dacLog[:0]
 }
 
 // Lock/Unlock guard Planes and DAC for the renderer.
@@ -194,7 +244,9 @@ func (v *VGA) Out8(port uint16, val uint8) {
 		v.dacReadMode = false
 	case 0x3C9:
 		v.mu.Lock()
-		v.DAC[v.dacWrIdx][v.dacState] = val & 0x3F
+		c := v.DAC[v.dacWrIdx]
+		c[v.dacState] = val & 0x3F
+		v.writeDAC(v.dacWrIdx, c)
 		v.mu.Unlock()
 		v.dacState++
 		if v.dacState == 3 {
@@ -231,7 +283,7 @@ func (v *VGA) Pitch() int { return int(v.CRTC[0x13]) * 2 }
 // SetDAC sets one palette entry (6-bit components).
 func (v *VGA) SetDAC(i uint8, r, g, b uint8) {
 	v.mu.Lock()
-	v.DAC[i] = [3]uint8{r & 0x3F, g & 0x3F, b & 0x3F}
+	v.writeDAC(i, [3]uint8{r & 0x3F, g & 0x3F, b & 0x3F})
 	v.mu.Unlock()
 }
 
@@ -249,6 +301,8 @@ func (v *VGA) SetMode(mode uint8) {
 	v.Seq = [8]uint8{0x03, 0x00, 0x0F, 0x00, 0x03} // odd/even addressing
 	v.GC = [16]uint8{}
 	v.GC[6] = 0x0E // B8000 window, odd/even
+	v.GC[7] = 0x0F // colour don't care: compare all planes
+	v.GC[8] = 0xFF // bit mask: all bits from the CPU
 	v.CRTC = [32]uint8{}
 	v.CRTC[0x13] = 40
 	v.CRTC[0x09] = 0x0F
@@ -274,6 +328,7 @@ func (v *VGA) SetMode(mode uint8) {
 		if mode < 2 {
 			v.CRTC[0x13] = 20
 		}
+		v.loadROMFont(0)
 	case 0x04, 0x05, 0x06:
 		v.Seq[4] = 0x02
 		v.GC[5] = 0x30 // odd/even, shift interleave
@@ -306,6 +361,60 @@ func (v *VGA) SetMode(mode uint8) {
 		v.Attr[0x10] = 0x41
 	}
 	v.loadDefaultPalette()
+	v.settlePalette()
+}
+
+// ---- text fonts ------------------------------------------------------------
+
+// Text glyphs live in plane 2, as on the real card: eight blocks of 256
+// characters with 32 bytes each.
+const glyphSize = 32
+
+// fontOffset returns the plane 2 address of a font block. Blocks 4-7 lie
+// between blocks 0-3.
+func fontOffset(block uint8) int {
+	return int(block&3)<<14 | int(block&4)<<11
+}
+
+// LoadFont stores consecutive glyphs of the given height in a font block,
+// starting at character first. Rows below the height are cleared.
+func (v *VGA) LoadFont(block uint8, first, height int, glyphs []byte) {
+	if height <= 0 || height > glyphSize {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	base := fontOffset(block)
+	for ch := first; ch < 256 && len(glyphs) >= height; ch++ {
+		dst := v.Planes[2][base+ch*glyphSize:][:glyphSize]
+		clear(dst[copy(dst, glyphs[:height]):])
+		glyphs = glyphs[height:]
+	}
+}
+
+// LoadROMFont stores the 8x16 ROM font in a font block.
+func (v *VGA) LoadROMFont(block uint8) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.loadROMFont(block)
+}
+
+func (v *VGA) loadROMFont(block uint8) {
+	base := fontOffset(block)
+	for ch := range font.CP437Font {
+		dst := v.Planes[2][base+ch*glyphSize:][:glyphSize]
+		clear(dst[copy(dst, font.CP437Font[ch][:]):])
+	}
+}
+
+// fontBases returns the plane 2 addresses of the fonts for characters with
+// attribute bit 3 clear and set (sequencer register 3).
+func (v *VGA) fontBases() [2]int {
+	s := v.Seq[3]
+	return [2]int{
+		fontOffset(s&3 | s>>2&4),    // map B: bits 1-0 and 4
+		fontOffset(s>>2&3 | s>>3&4), // map A: bits 3-2 and 5
+	}
 }
 
 var egaAttr = [16]uint8{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F}
@@ -620,9 +729,26 @@ type Frame struct {
 	Pix  []byte // RGBA
 }
 
-// dacRGB expands a DAC entry (through the pel mask) to 8-bit RGB.
+// beginPalette and paletteForRow replay the frame's palette changes while a
+// renderer goes down the rows of a picture of height h.
+func (v *VGA) beginPalette() {
+	v.lineDAC = v.frameDAC
+	v.dacNext = 0
+}
+
+func (v *VGA) paletteForRow(y, h int) {
+	line := y * visibleLines / h
+	for v.dacNext < len(v.dacLog) && int(v.dacLog[v.dacNext].line) <= line {
+		w := &v.dacLog[v.dacNext]
+		v.lineDAC[w.index] = w.rgb
+		v.dacNext++
+	}
+}
+
+// dacRGB expands a DAC entry (through the pel mask) to 8-bit RGB, with the
+// palette of the current row.
 func (v *VGA) dacRGB(i uint8) (uint8, uint8, uint8) {
-	c := v.DAC[i&v.dacMask]
+	c := v.lineDAC[i&v.dacMask]
 	return c[0]<<2 | c[0]>>4, c[1]<<2 | c[1]>>4, c[2]<<2 | c[2]>>4
 }
 
@@ -643,6 +769,7 @@ func (v *VGA) attrColor(c uint8) uint8 {
 func (v *VGA) Render(f *Frame, blink bool, cursorPos int, cursorStart, cursorEnd int) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.beginPalette()
 	switch v.Mode {
 	case 0x13:
 		if v.chain4() && v.CRTC[0x14]&0x40 != 0 {
@@ -671,6 +798,7 @@ func (v *VGA) render13(f *Frame) {
 	start := v.StartAddress()
 	i := 0
 	for y := 0; y < 200; y++ {
+		v.paletteForRow(y, 200)
 		for x := 0; x < 320; x++ {
 			off := start + y*320 + x
 			c := v.Planes[off&3][(off>>2)&0xFFFF]
@@ -720,6 +848,7 @@ func (v *VGA) renderModeX(f *Frame) {
 	i := 0
 	addrPerLine := pitch / 2
 	for y := 0; y < h; y++ {
+		v.paletteForRow(y, h)
 		var base int
 		if y >= lineCmp {
 			base = (y - lineCmp) * addrPerLine
@@ -754,6 +883,7 @@ func (v *VGA) renderPlanar(f *Frame) {
 	start := v.StartAddress()
 	i := 0
 	for y := 0; y < h; y++ {
+		v.paletteForRow(y, h)
 		for x := 0; x < w; x++ {
 			off := (start + y*pitch + x/8) & 0xFFFF
 			bit := uint8(0x80) >> uint(x&7)
@@ -778,6 +908,7 @@ func (v *VGA) renderCGA(f *Frame) {
 	f.resize(w, h)
 	i := 0
 	for y := 0; y < h; y++ {
+		v.paletteForRow(y, h)
 		for x := 0; x < w; x++ {
 			var c uint8
 			if v.Mode == 6 {
@@ -810,41 +941,38 @@ func (v *VGA) renderText(f *Frame, blink bool, cursorPos int, cursorStart, curso
 	f.resize(cols*8, rows*16)
 	start := v.StartAddress()
 	blinkOn := v.Attr[0x10]&0x08 != 0
-	for row := 0; row < rows; row++ {
+	fonts := v.fontBases()
+	i := 0
+	for y := 0; y < rows*16; y++ {
+		v.paletteForRow(y, rows*16)
+		var rgb [16][3]uint8
+		for c := range rgb {
+			rgb[c][0], rgb[c][1], rgb[c][2] = v.dacRGB(v.attrColor(uint8(c)))
+		}
+		gy := y % 16
+		showCursor := blink && gy >= cursorStart && gy <= cursorEnd
 		for col := 0; col < cols; col++ {
-			cell := start + row*cols + col
+			cell := start + y/16*cols + col
 			ch := v.Planes[0][cell&0xFFFF]
 			at := v.Planes[1][cell&0xFFFF]
-			fg := at & 0x0F
-			bg := (at >> 4) & 0x0F
-			hidden := false
+			bg := at >> 4
+			bits := v.Planes[2][fonts[at>>3&1]+int(ch)*glyphSize+gy]
 			if blinkOn {
 				bg &= 7
 				if at&0x80 != 0 && !blink {
-					hidden = true
-				}
-			}
-			fr, fgc, fb := v.dacRGB(v.attrColor(fg))
-			br, bgc, bb := v.dacRGB(v.attrColor(bg))
-			glyph := font.CP437Font[ch]
-			showCursor := cell == cursorPos && blink && cursorStart <= cursorEnd && cursorStart < 16
-			for gy := 0; gy < 16; gy++ {
-				bits := glyph[gy]
-				if hidden {
 					bits = 0
 				}
-				if showCursor && gy >= cursorStart && gy <= cursorEnd {
-					bits = 0xFF
+			}
+			if showCursor && cell == cursorPos {
+				bits = 0xFF
+			}
+			for gx := 0; gx < 8; gx++ {
+				c := &rgb[bg]
+				if bits&(0x80>>uint(gx)) != 0 {
+					c = &rgb[at&0x0F]
 				}
-				i := ((row*16+gy)*cols*8 + col*8) * 4
-				for gx := 0; gx < 8; gx++ {
-					if bits&(0x80>>uint(gx)) != 0 {
-						f.Pix[i], f.Pix[i+1], f.Pix[i+2], f.Pix[i+3] = fr, fgc, fb, 255
-					} else {
-						f.Pix[i], f.Pix[i+1], f.Pix[i+2], f.Pix[i+3] = br, bgc, bb, 255
-					}
-					i += 4
-				}
+				f.Pix[i], f.Pix[i+1], f.Pix[i+2], f.Pix[i+3] = c[0], c[1], c[2], 255
+				i += 4
 			}
 		}
 	}

@@ -44,6 +44,10 @@ The renderer draws each character from an 8×16 pixel font. The result is a
 640×400 picture. Characters use code page 437. This is the character set of the
 first PC, and it includes symbols to draw boxes.
 
+The font is in plane 2 of the video memory, as on a real VGA card. Each
+character uses 32 bytes there. INT 10h with `AX=1100h` puts new characters in the
+font. Thus, a program can change the shape of the text.
+
 ## Mode 13h
 
 This mode has 320×200 pixels, with one byte for each pixel. Almost all the
@@ -190,6 +194,11 @@ the beam moves. At the start of each vertical retrace, it renders the full
 picture in one step. It uses the contents of video memory and the registers at
 that time.
 
+The palette is different. The VGA keeps a list of the palette changes in the
+current frame, and each change has the number of its scanline. The renderer
+applies these changes again while it goes down the picture. Thus, a program can
+set a new color on each line and make **raster bars**.
+
 The window runs in its own goroutine at its own refresh rate. It gets the most
 recent complete frame:
 
@@ -209,7 +218,7 @@ sequenceDiagram
     end
 ```
 
-This has one visible effect. A change to the palette or the scroll position
+This has one visible effect. A change to the video memory or the scroll position
 *in the middle of* a frame does not split the picture. The full frame uses the
 values at the start of the retrace. The line-compare register of the CRTC does
 split the screen in Mode X, because the renderer implements it.

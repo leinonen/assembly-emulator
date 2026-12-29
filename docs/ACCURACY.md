@@ -90,6 +90,13 @@ On the 386:
 - In `machine`, port I/O (`IN`/`OUT`/`INS`/`OUTS`) uses approximately 1 µs of
   virtual time (ISA wait states). In the test suites, the CPU operates without
   `machine`, and port I/O has no added cost.
+- The VGA renderer uses one palette for each scanline. A palette change in the
+  middle of a line changes the full line.
+- The renderer reads the video memory, the fonts and all other VGA registers at
+  the start of the vertical retrace. Thus, a change to these in the middle of a
+  frame does not split the picture.
+- Text mode always shows 25 rows of 8×16 characters. The ninth pixel column of
+  real VGA characters is not there.
 
 ## Sound
 

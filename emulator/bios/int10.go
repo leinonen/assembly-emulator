@@ -557,8 +557,28 @@ func (b *BIOS) int10Font(c *emulator.CPU) {
 		}
 		c.SetCX(mem.Read16(bdaCharH))
 		c.SetDL(mem.Read8(bdaRows))
-	case 0x00, 0x10, 0x01, 0x11, 0x02, 0x12, 0x04, 0x14, 0x03:
-		// Load font: keep 8x16 rendering; record the character height.
+	case 0x00, 0x10: // load CX glyphs of BH bytes from ES:BP at character DX
+		glyphs := make([]byte, int(c.CX())*int(c.BH()))
+		for i := range glyphs {
+			glyphs[i] = mem.Read8(emulator.Linear(c.ES(), uint32(c.BP()+uint16(i))))
+		}
+		b.M.VGA.LoadFont(c.BL(), int(c.DX()), int(c.BH()), glyphs)
+	case 0x03: // select the font blocks
+		b.M.VGA.Out8(0x3C4, 3)
+		b.M.VGA.Out8(0x3C5, c.BL())
+	case 0x20: // graphics characters 80h-FFh
+		b.setVector(0x1F, c.ES(), c.BP())
+	case 0x21: // graphics font from the program
+		b.setVector(0x43, c.ES(), c.BP())
+		b.setGraphicsRows(c, c.CX())
+	case 0x23: // graphics font: ROM 8x8
+		b.setVector(0x43, ROMSeg, romFont8x8)
+		b.setGraphicsRows(c, 8)
+	case 0x24: // graphics font: ROM 8x16
+		b.setVector(0x43, ROMSeg, romFont8x16)
+		b.setGraphicsRows(c, 16)
+	case 0x01, 0x11, 0x02, 0x12, 0x04, 0x14:
+		// ROM fonts: keep 8x16 rendering; record the character height.
 		switch c.AL() {
 		case 0x01, 0x11:
 			mem.Write16(bdaCharH, 14)
@@ -566,7 +586,29 @@ func (b *BIOS) int10Font(c *emulator.CPU) {
 			mem.Write16(bdaCharH, 8)
 			mem.Write8(bdaRows, 49)
 		case 0x04, 0x14:
+			b.M.VGA.LoadROMFont(c.BL())
 			mem.Write16(bdaCharH, 16)
 		}
+	}
+}
+
+// setGraphicsRows records the character height and the number of rows for
+// the graphics font functions: BL = 0 means DL rows, 1-3 are fixed values.
+func (b *BIOS) setGraphicsRows(c *emulator.CPU, height uint16) {
+	mem := b.M.Mem
+	mem.Write16(bdaCharH, height)
+	rows := uint8(0)
+	switch c.BL() {
+	case 0:
+		rows = c.DL()
+	case 1:
+		rows = 14
+	case 2:
+		rows = 25
+	case 3:
+		rows = 43
+	}
+	if rows > 0 {
+		mem.Write8(bdaRows, rows-1)
 	}
 }

@@ -16,7 +16,7 @@ func ebitenBlack() color.RGBA { return color.RGBA{0, 0, 0, 255} }
 // writes an animated GIF with the given number of captured frames. Every
 // second display frame (70 Hz) is captured, giving ~35 fps playback.
 func RecordGIF(m *machine.Machine, path string, frames int) error {
-	m.RenderFrames = false
+	m.RenderFrames = true // frames from the retrace include raster effects
 	out := &gif.GIF{LoopCount: 0}
 	var f emio.Frame
 	frameCycles := m.Opts.CPUHz / 70
@@ -25,7 +25,9 @@ func RecordGIF(m *machine.Machine, path string, frames int) error {
 		if err := m.RunCycles(frameCycles * 2); err != nil {
 			return err
 		}
-		m.ForceFrame()
+		if m.Exited() {
+			m.ForceFrame()
+		}
 		m.Frame(&f)
 		img, pal := quantize(&f)
 		_ = pal

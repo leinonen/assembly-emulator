@@ -150,7 +150,7 @@ The CPU sends faults through the interrupt vector table, as real hardware does:
 | 0E | teletype output with scroll, in text and graphics modes |
 | 0F | get mode |
 | 10h | palette (refer to the subsequent table) |
-| 11h | font data: 1130h gives 8x8 at F000:B000, 8x16 at F000:A000 and the INT 1Fh/43h pointers |
+| 11h | fonts (refer to the subsequent table) |
 | 12h | EGA data (BL=10h) |
 | 13h | write string |
 | 1Ah | display combination (VGA color) |
@@ -167,6 +167,18 @@ These are the palette functions of AH=10h:
 | 18 / 19 | PEL mask |
 | 1A | color select state |
 | 1B | gray scale |
+
+These are the font functions of AH=11h:
+
+| AL | Function |
+|----|----------|
+| 00 / 10 | load characters from ES:BP (CX = count, DX = first, BH = height, BL = block) |
+| 03 | select the font blocks |
+| 04 / 14 | load the 8x16 ROM font |
+| 01 / 11 / 02 / 12 | set the character height in the BIOS data area only |
+| 20 / 21 | set the INT 1Fh / INT 43h pointer to ES:BP |
+| 23 / 24 | set INT 43h to the 8x8 / 8x16 ROM font |
+| 30 | font data: 8x8 at F000:B000, 8x16 at F000:A000 and the INT 1Fh/43h pointers |
 
 ### Other BIOS interrupts
 
@@ -278,6 +290,9 @@ The PIT, the CRT and the keyboard repeat all use this counter. The CRT makes 70
 frames each second, and each frame has 449 lines. The vertical retrace is the
 last 8% of each frame. The horizontal blank is the last 20% of each line.
 
+A palette change shows from the line that the beam draws. A change in the
+horizontal blank shows from the next line. Thus, a program can make raster bars.
+
 The mixer also uses this counter and makes 48 000 samples for each virtual
 second. Thus, headless runs, GIF files and `-wav` files are deterministic.
 
@@ -294,5 +309,9 @@ The window keeps the counter at the speed that `-speed` sets, in real time.
   `docs/ACCURACY.md`.
 - `go test ./tests -run TestCorpus` assembles and runs real programs from
   `~/.cache/asm-emu/corpus` (or `$ASM_EMU_CORPUS_DIR`). The programs are
-  `fire-asm`, `memories` and `blobz`. For `fire-asm` and `memories`, the output
-  must be byte-identical to the `.COM` files that the authors made with NASM.
+  `fire-asm`, `memories`, `blobz` and `squid1`. For `fire-asm` and `memories`,
+  the output must be byte-identical to the `.COM` files that the authors made
+  with NASM.
+- For the `squid1` tests, get
+  [sqd1_src.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/sqd1_src.zip).
+  Put `SQUID1.COM` in the corpus directory as `squid1/squid1.com`.

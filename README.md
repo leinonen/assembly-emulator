@@ -13,7 +13,8 @@ It emulates a 386-class PC with VGA graphics. The emulator is written in Go.
   CMOS clock and a register-level VGA. The VGA has these functions:
   - text modes, CGA modes, EGA/VGA planar modes and mode 13h
   - unchained "Mode X"
-  - the DAC palette
+  - the DAC palette, with palette changes on each scanline (raster bars)
+  - text fonts that a program can load
   - real vertical and horizontal retrace timing on port `3DAh`.
 - **Sound**: The machine has an AdLib-compatible OPL2 (Yamaha YM3812) FM
   synthesizer on ports `388h`/`389h`. It also has the PC speaker (PIT channel 2
@@ -129,6 +130,29 @@ These examples have no GIF:
 - `fpu_plasma` (a table from FSIN)
 - `noise`, `gradient`, `rainbow`, `palette` and `cp437_13h`
 - some small tests for pixels and buffers.
+
+### An original DOS intro
+
+The emulator also runs **SQUID1**, a BBS intro by cld and The Doctor from 1994.
+The program has only 1899 bytes. It shows raster bars, a large scroller with its
+own font, and AdLib music.
+
+![SQUID1 in the emulator](docs/images/squid1.png)
+
+This repository does not contain the program or its source. You must download
+them from the original URL:
+
+1. Download [sqd1_src.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/sqd1_src.zip)
+   from scene.org.
+2. Extract `SQUID1.COM` from the archive.
+3. Run the program:
+
+```
+asm-emu run SQUID1.COM
+```
+
+Push ESC to stop the intro. The archive also contains the source, but the source
+uses TASM syntax. The assembler does not accept it.
 
 ## Testing
 

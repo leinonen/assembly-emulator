@@ -92,6 +92,9 @@ func runCmd(args []string) int {
 		m.Sound.Enable(0)
 	}
 
+	m.RenderFrames = *shot != "" // the last retrace frame has the raster effects
+	noFrame := m.FrameNumber()
+
 	var runErr error
 	switch {
 	case *gif != "":
@@ -110,7 +113,9 @@ func runCmd(args []string) int {
 		}
 	}
 	if *shot != "" {
-		m.ForceFrame()
+		if m.Exited() || m.FrameNumber() == noFrame {
+			m.ForceFrame()
+		}
 		if err := writeScreenshot(m, *shot); err != nil {
 			fmt.Fprintln(os.Stderr, "screenshot:", err)
 		}
