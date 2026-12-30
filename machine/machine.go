@@ -288,6 +288,10 @@ func (m *Machine) Run() error {
 			startCycles = m.CPU.Cycles
 		}
 	}
+	if m.RenderFrames && m.Exited() {
+		// The program can end before the next retrace: show its last screen.
+		m.ForceFrame()
+	}
 	return nil
 }
 

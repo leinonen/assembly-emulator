@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"assembly-emulator/emulator"
+	emio "assembly-emulator/emulator/io"
 )
 
 func newTestMachine(out *bytes.Buffer) *Machine {
@@ -197,4 +198,30 @@ func TestFileIO(t *testing.T) {
 		t.Errorf("file: %q %v", data, err)
 	}
 	_ = emulator.FlagCF
+}
+
+// A program that draws and exits before the first retrace must still leave
+// its picture in the frame that the window shows.
+func TestFinalFrameAfterQuickExit(t *testing.T) {
+	m := newTestMachine(nil)
+	m.RenderFrames = true
+	if err := m.LoadCOM([]byte{
+		0xB8, 0x13, 0x00, 0xCD, 0x10, // mov ax,13h / int 10h
+		0x68, 0x00, 0xA0, 0x07, // push 0A000h / pop es
+		0x26, 0xC6, 0x06, 0x00, 0x00, 0x0F, // mov byte [es:0],15
+		0xC3, // ret
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Run(); err != nil {
+		t.Fatal(err)
+	}
+	var f emio.Frame
+	m.Frame(&f)
+	if f.W != 320 || f.H != 200 {
+		t.Fatalf("frame is %dx%d, want 320x200", f.W, f.H)
+	}
+	if f.Pix[0] != 255 || f.Pix[4] != 0 {
+		t.Errorf("first pixels = %v, want white then black", f.Pix[:8])
+	}
 }
