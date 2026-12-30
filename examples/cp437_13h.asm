@@ -21,8 +21,7 @@ start:
     int 0x10
 
     ; Teletype function setup
-    xor bh, bh        ; display page 0
-    mov bl, 15        ; color = white
+    mov bx, 15        ; BH = display page 0, BL = color white
 
     mov si, msg
 print:
@@ -40,5 +39,4 @@ waitkey:
     ; Back to text mode
     mov ax, 0x03
     int 0x10
-    mov ax, 4C00h
-    int 21h
+    ret               ; .COM exit: returns to the INT 20h at PSP:0000

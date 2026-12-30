@@ -9,12 +9,11 @@ DEPTH_SEG equ 0x8000            ; 64000-byte depth table
 BACK_SEG  equ 0x9000            ; double buffer
 
 section .data
-    scale   dq 40.74366543152521 ; 256 / (2*pi): radians -> 0..255
-    kdepth  dq 6000.0            ; depth = kdepth / radius
-    dxw     dw 0
-    dyw     dw 0
-    tmp     dw 0
-    frame   dw 0
+scale   dq 40.74366543152521     ; 256 / (2*pi): radians -> 0..255
+kdepth  dq 6000.0                ; depth = kdepth / radius
+dxw     dw 0
+dyw     dw 0
+tmp     dw 0
 
 section .text
 start:
@@ -34,8 +33,7 @@ pal_loop:
     shr al, 2                   ; R = i/4
     out dx, al
     mov al, cl
-    and al, 0x7F
-    shr al, 1                   ; G = (i mod 128)/2
+    shr al, 1                   ; G = (i mod 128)/2 (the DAC keeps 6 bits)
     out dx, al
     mov al, cl
     shr al, 2
@@ -63,9 +61,7 @@ gen_x:
     fild word [dxw]             ; ST0=dx, ST1=dy
     fpatan                      ; ST0=atan2(dy,dx)
     fmul qword [scale]
-    fistp word [tmp]
-    mov al, [tmp]
-    mov [es:di], al
+    fistp word [es:di]          ; the next pixel overwrites the high byte
 
     fild word [dxw]
     fmul st0, st0               ; dx^2
@@ -92,14 +88,14 @@ gen_x:
 
     mov ax, BACK_SEG
     mov gs, ax
+    xor bx, bx                  ; BL = t
 
     ; ------------------------------------------------------------
     ; Main loop: colour = (depth + t) xor (angle + t/2)
     ; ------------------------------------------------------------
 main_loop:
-    mov bx, [frame]
     mov bh, bl
-    shr bh, 1                   ; BL = t, BH = t/2
+    shr bh, 1                   ; BH = t/2
     xor di, di
     mov cx, 64000
 pix_loop:
@@ -111,7 +107,7 @@ pix_loop:
     mov [gs:di], al
     inc di
     loop pix_loop
-    add word [frame], 2
+    add bl, 2
 
     ; wait for vertical retrace
     mov dx, 0x3DA
@@ -125,18 +121,14 @@ pix_loop:
     jz .vs_b
 
     ; blit back buffer to VGA
-    push ds
     push es
-    mov ax, BACK_SEG
-    mov ds, ax
     xor si, si
     mov ax, 0xA000
     mov es, ax
     xor di, di
     mov cx, 32000
-    rep movsw
+    rep gs movsw
     pop es
-    pop ds
 
     ; ESC to exit
     mov ah, 0x01
@@ -149,5 +141,4 @@ pix_loop:
 
     mov ax, 0x03
     int 0x10
-    mov ax, 0x4C00
-    int 0x21
+    ret                     ; .COM exit: returns to the INT 20h at PSP:0000

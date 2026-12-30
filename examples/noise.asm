@@ -7,98 +7,80 @@ bits 16
 
 section .text
     ; Set VGA Mode 13h
-    MOV AX, 13h
-    INT 10h
-
-    ; Set ES to VGA segment
-    MOV AX, 0xA000
-    MOV ES, AX
+    mov ax, 13h
+    int 10h
 
     ; Set up 256-level greyscale palette
-    MOV DX, 0x03C8      ; DAC Write Index
-    XOR AL, AL
-    OUT DX, AL
-
-    MOV DX, 0x03C9      ; DAC Data port
-    MOV BX, 0           ; Color index
+    mov dx, 0x03C8      ; DAC Write Index
+    xor al, al
+    out dx, al
+    inc dx              ; DAC Data port
+    xor bx, bx          ; BL = color index
 
 palette_loop:
-    MOV AX, BX
-    SHR AX, 1
-    SHR AX, 1
-    ADD AL, 16
-    CMP AL, 63
-    JBE pal_ok
-    MOV AL, 63
+    mov al, bl
+    shr al, 2
+    add al, 16
+    cmp al, 63
+    jbe pal_ok
+    mov al, 63
 pal_ok:
-    OUT DX, AL
-    OUT DX, AL
-    OUT DX, AL
-    INC BX
-    CMP BX, 256
-    JNE palette_loop
+    out dx, al
+    out dx, al
+    out dx, al
+    inc bl
+    jnz palette_loop    ; Wraps to 0 after 255
 
     ; Set DS and ES to back buffer segment for rendering (0x7000)
     ; This is our off-screen buffer in regular RAM (64000 bytes)
-    MOV AX, 0x7000
-    MOV DS, AX
-    MOV ES, AX
+    mov ax, 0x7000
+    mov ds, ax
+    mov es, ax
 
     ; Initialize PRNG seeds (BP for seed1, SI for seed2)
-    MOV BP, 0x7FFF      ; seed1
-    MOV SI, 0xACE1      ; seed2
+    mov bp, 0x7FFF      ; seed1
+    mov si, 0xACE1      ; seed2
 
     ; Main animation loop
 frame_loop:
-    XOR DI, DI          ; Start at offset 0
-    MOV CX, 64000       ; 64000 pixels
+    xor di, di          ; Start at offset 0
+    mov cx, 64000       ; 64000 pixels
 
 pixel_loop:
     ; Linear Congruential Generator (LCG)
     ; seed1 = (seed1 * 1103515245 + 12345) & 0xFFFF
-    MOV AX, BP
-    MOV DX, 0x4E35      ; Low word of 1103515245
-    MUL DX
-    ADD AX, 0x3039      ; 12345
-    MOV BP, AX          ; Update seed1
+    imul bp, bp, 0x4E35 ; Low word of 1103515245
+    add bp, 0x3039      ; 12345
 
     ; Xorshift for seed2
     ; seed2 ^= seed2 << 7
-    MOV AX, SI
-    MOV BX, AX
-    SHL AX, 7
-    XOR SI, AX
+    mov ax, si
+    shl ax, 7
+    xor si, ax
 
     ; seed2 ^= seed2 >> 9
-    MOV AX, SI
-    SHR AX, 9
-    XOR SI, AX
+    mov ax, si
+    shr ax, 9
+    xor si, ax
 
-    ; seed2 ^= seed2 << 8
-    MOV AX, SI
-    SHL AX, 8
-    XOR SI, AX
+    ; seed2 ^= seed2 << 8 (the shift moves AL into AH)
+    mov ax, si
+    xor ah, al
+    mov si, ax
 
-    ; Combine both PRNGs
-    MOV AX, BP
-    XOR AX, SI
+    ; Combine both PRNGs and write the low byte to the back buffer
+    xor ax, bp
+    stosb
 
-    ; Extract low byte for 0-255 range
-    AND AL, 0xFF
+    loop pixel_loop
 
-    ; Write single pixel to back buffer (DS:DI)
-    MOV [ES:DI], AL
-    INC DI
-
-    LOOP pixel_loop
-
-    ; Advance seeds for next frame to ensure different pattern
-    ADD BP, 0x1234
-    ADD SI, 0x5678
+    ; Advance seed1 for next frame to ensure different pattern
+    ; (the blit below leaves seed2 at SI = 64000)
+    add bp, 0x1234
 
     ; Wait for VBlank - this will block until next frame
     ; This prevents screen tearing by synchronizing with the display
-    MOV DX, 0x3DA
+    mov dx, 0x3DA
     ; wait for the current vertical retrace to end, then for the next one to start
 .vs96a:
     in al, dx
@@ -111,30 +93,29 @@ pixel_loop:
 
     ; DOUBLE BUFFER FLIP: Copy complete back buffer to VGA memory
     ; Source: back buffer at 0x7000 (DS is already set to this)
-    XOR SI, SI
+    xor si, si
 
     ; Dest: VGA memory
-    MOV AX, 0xA000
-    MOV ES, AX
-    XOR DI, DI
+    mov ax, 0xA000
+    mov es, ax
+    xor di, di
 
     ; Copy 64000 bytes (320x200)
-    MOV CX, 32000      ; 64000 / 2 = 32000 words
-    REP MOVSW
+    mov cx, 32000      ; 64000 / 2 = 32000 words
+    rep movsw
 
     ; Restore ES to back buffer for next frame
-    MOV AX, 0x7000
-    MOV ES, AX
+    push ds
+    pop es
 
     ; Check for ESC
-    MOV AH, 0x01
-    INT 0x16
-    JZ frame_loop
+    mov ah, 0x01
+    int 0x16
+    jz frame_loop
 
-    MOV AH, 0x00
-    INT 0x16
-    CMP AL, 0x1B
-    JNE frame_loop
+    mov ah, 0x00
+    int 0x16
+    cmp al, 0x1B
+    jne frame_loop
 
-    mov ax, 4C00h
-    int 21h
+    ret                 ; .COM exit: returns to the INT 20h at PSP:0000

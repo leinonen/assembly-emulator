@@ -128,8 +128,8 @@ These examples have no GIF:
 
 - `mandelbrot` (x87, FCOMP/FSTSW/SAHF)
 - `fpu_plasma` (a table from FSIN)
-- `noise`, `gradient`, `rainbow`, `palette` and `cp437_13h`
-- some small tests for pixels and buffers.
+- `noise`, `gradient` and `cp437_13h`
+- some small tests for colors and pixels.
 
 ### An original DOS intro
 

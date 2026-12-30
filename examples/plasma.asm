@@ -34,98 +34,82 @@ start:
     mov dx, 0x3C8
     xor al, al
     out dx, al
-    mov dx, 0x3C9
+    inc dx              ; DX = 0x3C9
+    mov bx, sine_table      ; XLAT base (the index in AL wraps at 256 for free)
     xor cx, cx
 pal:
     ; Red component: sin(i)
-    mov si, sine_table
-    mov ax, cx
-    and ax, 0xFF        ; mask to 0-255
-    add si, ax
-    mov al, [si]
+    mov al, cl
+    xlat
     shr al, 2           ; scale to 0-63
     out dx, al
 
     ; Green component: sin(i + 85)
-    mov si, sine_table
-    mov ax, cx
-    add ax, 85
-    and ax, 0xFF
-    add si, ax
-    mov al, [si]
+    mov al, cl
+    add al, 85
+    xlat
     shr al, 2
     out dx, al
 
     ; Blue component: sin(i + 170)
-    mov si, sine_table
-    mov ax, cx
-    add ax, 170
-    and ax, 0xFF
-    add si, ax
-    mov al, [si]
+    mov al, cl
+    add al, 170
+    xlat
     shr al, 2
     out dx, al
 
-    inc cx
-    cmp cx, 256
-    jl pal
+    inc cl
+    jnz pal            ; wraps to 0 after 255
 
     xor bp, bp
 
 main_loop:
-    ; Render to backbuffer at 0x7000:0
-    push ds                 ; Save data segment (for sine table access later)
-    mov bx, sine_table      ; XLAT base (index in AL, so the &0xFF mask is free)
-
     ; Wave 1 depends only on X and time: build a 320-entry row table once
     ; per frame.  wave1[x] = sin(x + x/2 + time*2)
-    mov di, wave1
-    xor cx, cx
+    xor di, di              ; DI = X
     mov dx, bp
     add dx, bp              ; time * 2
 w1_loop:
-    mov ax, cx
+    mov ax, di
     shr ax, 1
-    add ax, cx              ; X + X/2
+    add ax, di              ; X + X/2
     add ax, dx
     xlat
-    mov [di], al
+    mov [wave1+di], al
     inc di
-    inc cx
-    cmp cx, 320
+    cmp di, 320
     jl w1_loop
 
+    ; Render to backbuffer at 0x7000:0
     mov ax, 0x7000
     mov es, ax
+    mov fs, ax              ; source segment for the blit
     xor di, di
     xor cx, cx              ; CX = Y
 
 y_loop:
     push cx
 
+    ; Wave 3: sin(x + y + time) -- index just increments with X, keep it in DL
+    mov dx, cx
+    add dx, bp
+
     ; Wave 2 is constant along a row: sin(y + y/2 + time*3) -> DH
     mov ax, cx
     shr ax, 1
-    add ax, cx              ; Y + Y/2
+    add ax, dx              ; Y/2 + (Y + time)
     add ax, bp
-    add ax, bp
-    add ax, bp              ; + time * 3
+    add ax, bp              ; + time * 2
     xlat
     mov dh, al
-
-    ; Wave 3: sin(x + y + time) -- index just increments with X, keep it in DL
-    mov ax, cx
-    add ax, bp
-    mov dl, al
 
     mov si, wave1
     mov cx, 320
 x_loop:
-    lodsb                   ; wave 1 for this X
-    mov ah, al
     mov al, dl
     xlat                    ; wave 3
-    add al, ah
+    add al, [si]            ; + wave 1 for this X
+    inc si
     add al, dh              ; + wave 2
     stosb
     inc dl
@@ -149,25 +133,18 @@ x_loop:
     jz .vs138b
 
     ; Copy backbuffer to VGA memory
-    mov ax, 0x7000
-    mov ds, ax
     xor si, si
     mov ax, 0xA000
     mov es, ax
     xor di, di
     mov cx, 32000       ; 64000 bytes / 2 = 32000 words
-    rep movsw
+    rep fs movsw
 
-    inc bp
-    inc bp
-    inc bp  ; Increment by 3 to make movement more visible
+    add bp, 3               ; Increment by 3 to make movement more visible
 
     ; Check for key
-    xor ax, ax
-    mov ds, ax
     mov ah, 0x01
     int 0x16
-    pop ds                  ; Restore data segment for next iteration
     jz main_loop
 
     mov ah, 0x00
@@ -177,5 +154,4 @@ x_loop:
 
     mov ax, 0x03
     int 0x10
-    mov ax, 4C00h
-    int 21h
+    ret                     ; .COM exit: returns to the INT 20h at PSP:0000

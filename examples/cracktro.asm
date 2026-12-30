@@ -87,8 +87,7 @@ exit:
     call opl_silence
     mov ax, 03h
     int 10h
-    mov ax, 4C00h
-    int 21h
+    ret                         ; .COM exit: returns to the INT 20h at PSP:0000
 
 ; ---------------------------------------------------------------------------
 ; Video helpers
@@ -136,57 +135,31 @@ setup_palette:
     mov al, COL_SHADOW
     out dx, al
     inc dx
-    mov al, 12
-    out dx, al
-    out dx, al
-    mov al, 20
-    out dx, al
+    mov si, fixed_pal
+    mov cx, 3
+    rep outsb
 
-    mov dx, 3C8h
-    mov al, COL_CURSOR
+    dec dx
+    mov al, COL_CURSOR          ; 14 and up: cursor, text, stars
     out dx, al
     inc dx
-    mov al, 63
-    out dx, al
-    out dx, al
-    mov al, 24
-    out dx, al
-    mov al, 63                  ; 15 = white
-    out dx, al
-    out dx, al
-    out dx, al
-    mov al, 20                  ; 16 = far stars
-    out dx, al
-    out dx, al
-    mov al, 30
-    out dx, al
-    mov al, 38                  ; 17
-    out dx, al
-    out dx, al
-    mov al, 48
-    out dx, al
-    mov al, 63                  ; 18 = near stars
-    out dx, al
-    out dx, al
-    out dx, al
+    mov cx, 5*3
+    rep outsb
 
-    mov dx, 3C8h                ; scroller gradient: white -> orange
+    dec dx                      ; scroller gradient: white -> orange
     mov al, COL_SCROLL0
     out dx, al
     inc dx
     xor cx, cx
 .grad:
     mov al, 63
-    out dx, al
-    mov al, 63
+    out dx, al                  ; R = 63
     sub al, cl
     sub al, cl
-    out dx, al
-    mov al, 63
-    mov bl, cl
-    shl bl, 2
-    sub al, bl
-    out dx, al
+    out dx, al                  ; G = 63 - 2i
+    sub al, cl
+    sub al, cl
+    out dx, al                  ; B = 63 - 4i
     inc cx
     cmp cx, 16
     jb .grad
@@ -198,16 +171,12 @@ draw_background:
     mov ax, VGA_SEG
     mov es, ax
     xor di, di
-    xor bx, bx                  ; y
+    mov ax, COL_ROW0*0101h
 .row:
-    mov al, bl
-    shr al, 1
-    add al, COL_ROW0
-    mov ah, al
-    mov cx, 160
+    mov cx, 320                 ; two rows per colour
     rep stosw
-    inc bx
-    cmp bx, 200
+    add ax, 0101h
+    cmp al, COL_ROW0+100
     jb .row
     pop es
     ret
@@ -223,10 +192,10 @@ rowcol:
 ; ---------------------------------------------------------------------------
 copper_update:
     mov di, pal_buf
-    mov cx, 150
+    mov cx, 300/4
 .clr:
-    mov word [di], 0
-    add di, 2
+    mov dword [di], 0
+    add di, 4
     loop .clr
 
     mov si, bar_ramp
@@ -235,26 +204,22 @@ copper_update:
     mov ax, [frame]
     imul ax, [bar_speed+bx]
     add ax, [bar_phase+bx]
-    and ax, 0FFh
-    mov di, ax
+    movzx di, al
     mov al, [sine_table+di]
     mov ah, 84
     mul ah                      ; AX = sine * 84
-    mov al, ah                  ; AL = 0..83 (half-rows)
-    xor ah, ah
-    mov di, ax
+    movzx di, ah                ; DI = 0..83 (half-rows)
     imul di, 3
     add di, pal_buf             ; bar occupies entries center-8 .. center+7
     mov cx, 48
 .add:
-    mov al, [si]
+    lodsb
     add al, [di]
     cmp al, 63
     jbe .ok
     mov al, 63
 .ok:
     mov [di], al
-    inc si
     inc di
     loop .add
     add bx, 2
@@ -267,10 +232,7 @@ copper_update:
 ; ---------------------------------------------------------------------------
 init_stars:
     mov si, stars
-    mov cx, NSTARS
-    xor bx, bx
 .s:
-    push cx
     call rand16
     xor dx, dx
     mov cx, 320
@@ -281,18 +243,17 @@ init_stars:
     mov cx, BAND_Y
     div cx
     mov [si+2], dl              ; y
-    mov ax, bx
+    mov ax, bx                  ; BX is left over from rand16
     xor dx, dx
     mov cx, 3
     div cx
     mov [si+3], dl              ; layer 0..2
-    inc bx
     add si, 4
-    pop cx
-    loop .s
+    cmp si, stars+NSTARS*4
+    jb .s
     ret
 
-; 16-bit xorshift; returns AX.
+; 16-bit xorshift; returns AX, changes BX.
 rand16:
     mov ax, [seed]
     mov bx, ax
@@ -309,15 +270,12 @@ rand16:
 
 stars_update:
     mov si, stars
-    mov cx, NSTARS
 .star:
-    push cx
     movzx bx, byte [si+3]       ; layer
     movzx di, byte [si+2]       ; y
     imul di, 320
     add di, [si]
-    mov dl, bl
-    add dl, COL_STAR0
+    lea dx, [bx+COL_STAR0]
     cmp [gs:di], dl             ; erase only if nobody drew over us
     jne .moved0
     mov al, [si+2]
@@ -345,13 +303,12 @@ stars_update:
     call rowcol
     cmp [gs:di], al             ; draw only over plain background
     jne .next
-    mov al, bl
-    add al, COL_STAR0
+    lea ax, [bx+COL_STAR0]
     mov [gs:di], al
 .next:
     add si, 4
-    pop cx
-    loop .star
+    cmp si, stars+NSTARS*4
+    jb .star
     ret
 
 ; ---------------------------------------------------------------------------
@@ -376,39 +333,33 @@ typewriter_update:
     mov al, [si]
     test al, al
     jz .endpage
-    cmp al, 10
-    jne .char
-    inc word [tw_ptr]
-    call cursor_hide
-    mov word [tw_x], TEXT_X0
-    add word [tw_y], 16
-    jmp .cursor
-.char:
     inc word [tw_ptr]
     push ax
     call cursor_hide
     pop ax
+    cmp al, 10
+    jne .char
+    mov word [tw_x], TEXT_X0
+    add word [tw_y], 16
+    jmp .cursor
+.char:
     cmp al, ' '
     je .advance
     push ax
-    mov di, [tw_y]
-    imul di, 320
+    imul di, [tw_y], 320
     add di, [tw_x]
     add di, 321                 ; shadow one pixel down and right
     mov bl, COL_SHADOW
     call draw_glyph
     pop ax
-    mov di, [tw_y]
-    imul di, 320
-    add di, [tw_x]
+    sub di, 16*320+321          ; back up over the 16 rows and the shadow
     mov bl, COL_TEXT
     call draw_glyph
 .advance:
     add word [tw_x], 8
 .cursor:
     ; blink the block cursor at the current position
-    mov ax, [frame]
-    test ax, 16
+    test byte [frame], 16
     jnz cursor_hide
     jmp cursor_show
 
@@ -431,8 +382,7 @@ typewriter_update:
 .wrow:
     push cx
     mov ax, [wipe_y]
-    mov di, ax
-    imul di, 320
+    imul di, ax, 320
     call rowcol
     mov ah, al
     push es
@@ -461,11 +411,9 @@ typewriter_update:
     ret
 
 ; draw_glyph: AL = character, DI = screen offset of the top-left pixel,
-; BL = colour. Reads the 8x16 glyph from the BIOS ROM font.
+; BL = colour. Reads the 8x16 glyph from the BIOS ROM font. Leaves DI 16 rows
+; further down; changes AH, CX, DL and SI.
 draw_glyph:
-    push si
-    push cx
-    push dx
     movzx si, al
     shl si, 4
     add si, FONT_OFF
@@ -473,7 +421,6 @@ draw_glyph:
 .row:
     mov ah, [fs:si]
     inc si
-    push di
     mov dl, 8
 .px:
     shl ah, 1
@@ -483,12 +430,8 @@ draw_glyph:
     inc di
     dec dl
     jnz .px
-    pop di
-    add di, 320
+    add di, 320-8
     loop .row
-    pop dx
-    pop cx
-    pop si
     ret
 
 ; The cursor is an 8x16 block at (tw_x, tw_y); cur_on remembers whether it
@@ -497,22 +440,14 @@ cursor_show:
     cmp byte [cur_on], 0
     jne .ret
     mov byte [cur_on], 1
-    mov di, [tw_y]
-    imul di, 320
+    imul di, [tw_y], 320
     add di, [tw_x]
+    mov eax, COL_CURSOR*01010101h
     mov cx, 16
 .row:
-    push cx
-    push di
-    mov al, COL_CURSOR
-    mov cx, 8
-.px:
-    mov [gs:di], al
-    inc di
-    loop .px
-    pop di
+    mov [gs:di], eax            ; 8 pixels
+    mov [gs:di+4], eax
     add di, 320
-    pop cx
     loop .row
 .ret:
     ret
@@ -521,25 +456,19 @@ cursor_hide:
     cmp byte [cur_on], 0
     je .ret
     mov byte [cur_on], 0
-    mov di, [tw_y]
-    imul di, 320
+    imul di, [tw_y], 320
     add di, [tw_x]
     mov bx, [tw_y]
     mov cx, 16
 .row:
-    push cx
-    push di
     mov al, bl
     call rowcol
-    mov cx, 8
-.px:
-    mov [gs:di], al
-    inc di
-    loop .px
-    pop di
+    movzx eax, al
+    imul eax, eax, 01010101h    ; the colour in all four bytes
+    mov [gs:di], eax            ; 8 pixels
+    mov [gs:di+4], eax
     add di, 320
     inc bx
-    pop cx
     loop .row
 .ret:
     ret
@@ -550,33 +479,29 @@ cursor_hide:
 scroller_update:
     ; background: the band rows keep their copper colours
     xor di, di
-    mov bx, BAND_Y
-    mov dx, BAND_H
+    mov ax, (COL_ROW0+BAND_Y/2)*0101h
 .fill:
-    mov al, bl
-    call rowcol
-    mov ah, al
-    mov cx, 160
+    mov cx, 320                 ; two rows per colour
     rep stosw
-    inc bx
-    dec dx
-    jnz .fill
+    add ax, 0101h
+    cmp al, COL_ROW0+(BAND_Y+BAND_H)/2
+    jb .fill
 
     ; glyphs
     mov bx, [scroll_x]
     mov si, [scroll_ptr]
 .glyph:
-    mov al, [si]
+    lodsb
     test al, al
     jz .done
     cmp bx, 320
     jge .done
     cmp al, ' '
     je .space
-    call scroll_glyph
+    call scroll_glyph           ; moves BX to the next character
+    jmp .glyph
 .space:
     add bx, 8
-    inc si
     jmp .glyph
 .done:
     add word [wave_t], 3
@@ -597,9 +522,8 @@ scroller_update:
     ret
 
 ; scroll_glyph: AL = character, BX = x of its first column (may be negative).
-; Every column gets its own y offset from the sine table.
+; Every column gets its own y offset from the sine table. Adds 8 to BX.
 scroll_glyph:
-    push bx
     push si
     movzx si, al
     shl si, 4
@@ -611,8 +535,7 @@ scroll_glyph:
     mov ax, bx
     add ax, ax
     add ax, [wave_t]
-    and ax, 0FFh
-    mov di, ax
+    movzx di, al
     mov al, [sine_table+di]
     shr al, 4                   ; 0..15
     movzx di, al
@@ -636,7 +559,6 @@ scroll_glyph:
     shr dh, 1
     jnz .col
     pop si
-    pop bx
     ret
 
 ; ---------------------------------------------------------------------------
@@ -750,55 +672,36 @@ set_instrument:
     mov ah, 0C0h
     add ah, bl
     lodsb
-    call opl_write
-    ret
+    jmp opl_write
 
-; note_on: BL = channel, AL = note (octave*12 + semitone).
+; note_on: BL = channel, AL = note (octave*12 + semitone). Changes AX, DX, SI.
 note_on:
-    push bx
-    push si
-    push dx
-    xor ah, ah
-    push bx
-    mov bl, 12
-    div bl                      ; AL = block, AH = semitone
-    pop bx
-    movzx si, ah
+    aam 12                      ; AH = block, AL = semitone
+    movzx si, al
     add si, si
     mov dx, [fnum_table+si]     ; DX = F-number
-    mov ah, al                  ; AH = block
     shl ah, 2
     or ah, dh                   ; block<<2 | F-number bits 8-9
     or ah, 20h                  ; key on
     movzx si, bl
     mov [ch_b0+si], ah
-    push ax
     mov ah, 0A0h
     add ah, bl
     mov al, dl
     call opl_write              ; A0+ch = F-number low byte
-    pop ax
     mov ah, 0B0h
     add ah, bl
     mov al, [ch_b0+si]
-    call opl_write
-    pop dx
-    pop si
-    pop bx
-    ret
+    jmp opl_write
 
-; note_off: BL = channel.
+; note_off: BL = channel. Changes AX, SI.
 note_off:
-    push si
     movzx si, bl
+    and byte [ch_b0+si], 0DFh
     mov al, [ch_b0+si]
-    and al, 0DFh
-    mov [ch_b0+si], al
     mov ah, 0B0h
     add ah, bl
-    call opl_write
-    pop si
-    ret
+    jmp opl_write
 
 opl_silence:
     xor bl, bl
@@ -852,6 +755,7 @@ music_tick:
     je .chord
     cmp cl, KIND_DRUM
     je .drum
+.retrig:                        ; AL = note, 0 = rest
     push ax
     call note_off
     pop ax
@@ -860,37 +764,27 @@ music_tick:
     call note_on
     jmp .done
 .chord:
-    test al, al
-    jnz .chordon
     mov byte [arp_on], 0
-    call note_off
-    jmp .done
-.chordon:
+    test al, al
+    jz .retrig
     dec al
     movzx si, al
     imul si, 3
     mov cx, [chords+si]
     mov [arp_notes], cx
-    mov cl, [chords+si+2]
-    mov [arp_notes+2], cl
+    mov al, [chords+si+2]
+    mov [arp_notes+2], al
     mov byte [arp_on], 1
     mov byte [arp_pos], 0
-    mov al, [arp_notes]
-    push ax
-    call note_off               ; retrigger on a chord change
-    pop ax
-    call note_on
-    jmp .done
+    mov al, cl
+    jmp .retrig                 ; retrigger on a chord change
 .drum:
     test al, al
     jz .done
     movzx si, al
     mov bl, [drum_chan+si]
     mov al, [drum_note+si]
-    push ax
-    call note_off
-    pop ax
-    call note_on
+    jmp .retrig
 .done:
     pop bx
 .wait:
@@ -925,6 +819,15 @@ section .data
 ; ---------------------------------------------------------------------------
 frame:      dw 0
 seed:       dw 0ACE1h
+
+; DAC colours 8, then 14-18
+fixed_pal:
+    db 12, 12, 20               ; 8 = shadow
+    db 63, 63, 24               ; 14 = cursor
+    db 63, 63, 63               ; 15 = white
+    db 20, 20, 30               ; 16 = far stars
+    db 38, 38, 48               ; 17
+    db 63, 63, 63               ; 18 = near stars
 
 ; copper
 bar_speed:  dw 2, 3, 5
@@ -1043,11 +946,11 @@ HAT equ 3
 
 ; chords: number -> three notes for the arpeggiator
 chords:     db A3, C4, E4         ; 1 Am
-            db F3, A3, C4         ; 2 F
-            db C4, E4, G4         ; 3 C
-            db G3, B3, D4         ; 4 G
-            db D4, F4, A4         ; 5 Dm
-            db E4, GS4, B4        ; 6 E
+    db F3, A3, C4                 ; 2 F
+    db C4, E4, G4                 ; 3 C
+    db G3, B3, D4                 ; 4 G
+    db D4, F4, A4                 ; 5 Dm
+    db E4, GS4, B4                ; 6 E
 AM equ 1
 FM equ 2
 CM equ 3

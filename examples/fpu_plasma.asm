@@ -3,32 +3,30 @@ org 100h
 bits 16
 
 ; FPU Plasma - sine table generated at runtime via x87 FPU
-; Demonstrates: FSIN, FILD, FISTP, FLDPI, FADDP, FMULP, FDIVRP, FLD ST(i)
+; Demonstrates: FSIN, FISTP, FLDPI, FIDIV, FIMUL, FIADD, FLD ST(i)
 
 section .data
-    val_127    DW 127
-    val_256    DW 256
-    temp_w     DW 0        ; FPU fistp scratch during init; pixel accumulator during render
-    frame      DW 0        ; frame counter (incremented by 3 each frame)
+val_127    dw 127
+val_128    dw 128
 
-    ; 256-entry byte sine table (populated by FPU at startup)
-    sine_table:
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+; 256-entry byte sine table (populated by FPU at startup)
+sine_table:
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 section .text
 start:
@@ -40,36 +38,24 @@ start:
     ; ==================================================
     finit
 
-    fild word [val_256]     ; ST0=256
-    fldpi                   ; ST0=pi,   ST1=256
-    fld1                    ; ST0=1,    ST1=pi,   ST2=256
-    fld1                    ; ST0=1,    ST1=1,    ST2=pi,  ST3=256
-    faddp                   ; ST0=2,    ST1=pi,   ST2=256
-    fmulp                   ; ST0=2pi,  ST1=256
-    fdivrp                  ; ST0=step=2pi/256
+    fldpi                   ; ST0=pi
+    fidiv word [val_128]    ; ST0=step=pi/128=2pi/256
 
     fldz                    ; ST0=0(angle), ST1=step
 
     mov di, sine_table
-    mov si, temp_w
     mov cx, 256
 
 gen_loop:
     fld st0                 ; ST0=angle, ST1=angle, ST2=step
     fsin                    ; ST0=sin,   ST1=angle, ST2=step
-    fild word [val_127]     ; ST0=127,   ST1=sin,   ST2=angle, ST3=step
-    fmulp                   ; ST0=sin*127, ST1=angle, ST2=step
-    fild word [val_127]     ; ST0=127,   ST1=sin*127, ST2=angle, ST3=step
-    faddp                   ; ST0=result, ST1=angle, ST2=step
-    fistp word [si]         ; store to temp_w, pop
-    mov al, [si]
-    mov [es:di], al
+    fimul word [val_127]    ; ST0=sin*127
+    fiadd word [val_127]    ; ST0=result, ST1=angle, ST2=step
+    fistp word [di]         ; the next entry overwrites the high byte
     inc di
 
     fadd st1                ; angle += step
     loop gen_loop
-
-    finit                   ; clear FPU stack
 
     ; ==================================================
     ; Rainbow palette (R/G/B from sine table with offsets)
@@ -77,113 +63,84 @@ gen_loop:
     mov dx, 0x3C8
     xor al, al
     out dx, al
-    mov dx, 0x3C9
+    inc dx              ; DX = 0x3C9
+    mov bx, sine_table      ; XLAT base (the index in AL wraps at 256 for free)
     xor cx, cx
 pal_loop:
-    mov si, sine_table
-    mov ax, cx
-    and ax, 0xFF
-    add si, ax
-    mov al, [si]
+    ; Red component: sin(i)
+    mov al, cl
+    xlat
+    shr al, 2           ; scale to 0-63
+    out dx, al
+
+    ; Green component: sin(i + 85)
+    mov al, cl
+    add al, 85
+    xlat
     shr al, 2
     out dx, al
 
-    mov si, sine_table
-    mov ax, cx
-    add ax, 85
-    and ax, 0xFF
-    add si, ax
-    mov al, [si]
+    ; Blue component: sin(i + 170)
+    mov al, cl
+    add al, 170
+    xlat
     shr al, 2
     out dx, al
 
-    mov si, sine_table
-    mov ax, cx
-    add ax, 170
-    and ax, 0xFF
-    add si, ax
-    mov al, [si]
-    shr al, 2
-    out dx, al
+    inc cl
+    jnz pal_loop            ; wraps to 0 after 255
 
-    inc cx
-    cmp cx, 256
-    jl pal_loop
+    xor bp, bp              ; BP = frame counter (incremented by 3 each frame)
 
 main_loop:
-    push ds
     mov ax, 0x7000
     mov es, ax
+    mov fs, ax              ; source segment for the blit
     xor di, di
-    xor bx, bx              ; BX = y (0..199)
+    xor si, si              ; SI = y (0..199)
 
 y_loop:
+    ; wave2 = sine[(y + y/2 + frame*3) & 0xFF], constant along a row -> DL
+    mov ax, si
+    shr ax, 1
+    add ax, si              ; ax = y + y/2
+    add ax, bp
+    add ax, bp
+    add ax, bp              ; + frame*3
+    xlat
+    mov dl, al
+
     xor cx, cx              ; CX = x (0..319)
 
 x_loop:
-    ; wave1 = sine[(x + x/2 + frame*2) & 0xFF]
+    ; wave1 = sine[(x + x/2 + frame*2) & 0xFF] -> DH
     mov ax, cx
-    mov dx, ax
-    shr dx, 1
-    add ax, dx              ; ax = x + x/2
-    mov si, frame
-    mov dx, [si]            ; dx = frame
-    add dx, dx              ; dx = frame*2
-    add ax, dx
-    and ax, 0xFF
-    mov si, sine_table
-    add si, ax
-    mov al, [si]
-    ; save wave1 to temp_w (byte write keeps high byte=0)
-    mov si, temp_w
-    mov [si], al
-
-    ; wave2 = sine[(y + y/2 + frame*3) & 0xFF]
-    mov ax, bx              ; ax = y
-    mov dx, ax
-    shr dx, 1
-    add ax, dx              ; ax = y + y/2
-    mov si, frame
-    mov dx, [si]            ; dx = frame
-    add dx, dx
-    add dx, [si]            ; dx = frame*3
-    add ax, dx
-    and ax, 0xFF
-    mov si, sine_table
-    add si, ax
-    mov al, [si]
-    ; accumulate: al = wave2 + wave1
-    mov si, temp_w
-    add al, [si]
-    mov [si], al
+    shr ax, 1
+    add ax, cx              ; ax = x + x/2
+    add ax, bp
+    add ax, bp              ; + frame*2
+    xlat
+    mov dh, al
 
     ; wave3 = sine[(x + y + frame) & 0xFF]
     mov ax, cx
-    add ax, bx
-    mov si, frame
-    add ax, [si]            ; ax = x + y + frame
-    and ax, 0xFF
-    mov si, sine_table
-    add si, ax
-    mov al, [si]
+    add ax, si
+    add ax, bp
+    xlat
     ; final: al = wave3 + wave1 + wave2
-    mov si, temp_w
-    add al, [si]
+    add al, dh
+    add al, dl
     stosb
 
     inc cx
     cmp cx, 320
     jl x_loop
 
-    inc bx
-    cmp bx, 200
+    inc si
+    cmp si, 200
     jl y_loop
 
-    ; Advance frame counter while DS still points to data segment
-    mov si, frame
-    mov ax, [si]
-    add ax, 3
-    mov [si], ax
+    add bp, 3               ; Advance frame counter
 
     ; VBlank sync, then blit backbuffer → VGA
     mov dx, 0x3DA
@@ -197,21 +154,16 @@ x_loop:
     test al, 8
     jz .vs184b
 
-    mov ax, 0x7000
-    mov ds, ax
     xor si, si
     mov ax, 0xA000
     mov es, ax
     xor di, di
     mov cx, 32000
-    rep movsw
+    rep fs movsw
 
     ; Key check
-    xor ax, ax
-    mov ds, ax
     mov ah, 0x01
     int 0x16
-    pop ds
     jz main_loop
 
     mov ah, 0x00
@@ -219,5 +171,4 @@ x_loop:
     cmp al, 27
     jne main_loop
 
-    mov ax, 4C00h
-    int 21h
+    ret                     ; .COM exit: returns to the INT 20h at PSP:0000

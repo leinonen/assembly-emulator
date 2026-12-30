@@ -4,101 +4,39 @@ bits 16
 
 ; Simple Color Test - Set bright colors and display them
 
-; Set video mode 13h
-MOV AX, 0x0013
-INT 0x10
+section .text
+    ; Set video mode 13h
+    mov ax, 0x0013
+    int 0x10
 
-; Set ES to VGA segment
-MOV AX, 0xA000
-MOV ES, AX
+    ; Set ES to VGA segment
+    mov ax, 0xA000
+    mov es, ax
 
-; Set palette color 1 to BRIGHT RED (63, 0, 0)
-MOV DX, 0x03C8
-MOV AL, 1
-OUT DX, AL
-MOV DX, 0x03C9
-MOV AL, 63
-OUT DX, AL
-MOV AL, 0
-OUT DX, AL
-MOV AL, 0
-OUT DX, AL
+    ; Set palette colors 1-4 (the DAC index increments after each RGB triple)
+    mov dx, 0x03C8
+    mov al, 1
+    out dx, al
+    inc dx              ; DX = 0x03C9 (DAC Data port)
+    mov si, palette
+    mov cx, 4*3
+    rep outsb
 
-; Set palette color 2 to BRIGHT GREEN (0, 63, 0)
-MOV DX, 0x03C8
-MOV AL, 2
-OUT DX, AL
-MOV DX, 0x03C9
-MOV AL, 0
-OUT DX, AL
-MOV AL, 63
-OUT DX, AL
-MOV AL, 0
-OUT DX, AL
+    ; Fill screen with color stripes, 50 rows (8000 words) each
+    xor di, di
+    mov ax, 0x0101      ; Color 1 in both bytes
+fill:
+    mov cx, 8000
+    rep stosw
+    add ax, 0x0101
+    cmp al, 5
+    jne fill
 
-; Set palette color 3 to BRIGHT BLUE (0, 0, 63)
-MOV DX, 0x03C8
-MOV AL, 3
-OUT DX, AL
-MOV DX, 0x03C9
-MOV AL, 0
-OUT DX, AL
-MOV AL, 0
-OUT DX, AL
-MOV AL, 63
-OUT DX, AL
+    ret                 ; .COM exit: returns to the INT 20h at PSP:0000
 
-; Set palette color 4 to WHITE (63, 63, 63)
-MOV DX, 0x03C8
-MOV AL, 4
-OUT DX, AL
-MOV DX, 0x03C9
-MOV AL, 63
-OUT DX, AL
-MOV AL, 63
-OUT DX, AL
-MOV AL, 63
-OUT DX, AL
-
-; Fill screen with color stripes
-; Use DI as pixel pointer
-MOV DI, 0
-
-; Fill 50 rows with color 1 (red)
-MOV BL, 1
-MOV CX, 16000
-fill1:
-    MOV AL, BL
-    MOV [ES:DI], AL
-    INC DI
-    LOOP fill1
-
-; Fill 50 rows with color 2 (green)
-MOV BL, 2
-MOV CX, 16000
-fill2:
-    MOV AL, BL
-    MOV [ES:DI], AL
-    INC DI
-    LOOP fill2
-
-; Fill 50 rows with color 3 (blue)
-MOV BL, 3
-MOV CX, 16000
-fill3:
-    MOV AL, BL
-    MOV [ES:DI], AL
-    INC DI
-    LOOP fill3
-
-; Fill 50 rows with color 4 (white)
-MOV BL, 4
-MOV CX, 16000
-fill4:
-    MOV AL, BL
-    MOV [ES:DI], AL
-    INC DI
-    LOOP fill4
-
-mov ax, 4C00h
-int 21h
+section .data
+palette:
+    db 63, 0, 0         ; 1 = BRIGHT RED
+    db 0, 63, 0         ; 2 = BRIGHT GREEN
+    db 0, 0, 63         ; 3 = BRIGHT BLUE
+    db 63, 63, 63       ; 4 = WHITE

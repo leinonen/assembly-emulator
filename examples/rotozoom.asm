@@ -7,15 +7,12 @@ bits 16
 BACK_SEG equ 0x7000
 
 section .data
-    val_127  dw 127
-    val_256  dw 256
-    tmp      dw 0
-    frame    dw 0
-    du       dw 0               ; per-pixel step (8.8)
-    dv       dw 0
-    u_row    dw 0               ; texture coordinate at start of row
-    v_row    dw 0
-    sine     times 256 db 0     ; signed sin*127
+val_127  dw 127
+val_128  dw 128
+frame    dw 0
+u_row    dw 0                   ; texture coordinate at start of row
+v_row    dw 0
+sine     times 256 db 0         ; signed sin*127
 
 section .text
 start:
@@ -24,30 +21,21 @@ start:
 
     ; ---- sine[i] = round(sin(i*2pi/256) * 127) ----
     finit
-    fild word [val_256]
     fldpi
-    fld1
-    fld1
-    faddp                       ; 2
-    fmulp                       ; 2pi
-    fdivrp                      ; step = 2pi/256
+    fidiv word [val_128]        ; step = pi/128 = 2pi/256
     fldz                        ; angle
     mov di, sine
     mov cx, 256
 .gen:
     fld st0
     fsin
-    fild word [val_127]
-    fmulp
-    fistp word [tmp]
-    mov al, [tmp]
-    mov [di], al
+    fimul word [val_127]
+    fistp word [di]             ; the next entry overwrites the high byte
     inc di
     fadd st1
     loop .gen
-    finit
 
-    ; ---- palette: three staggered ramps ----
+    ; ---- palette: three staggered ramps (the DAC keeps the low 6 bits) ----
     mov dx, 0x3C8
     xor al, al
     out dx, al
@@ -58,65 +46,54 @@ start:
     shr al, 2
     out dx, al                  ; R = i/4
     mov al, cl
-    shl al, 1
-    shr al, 2
+    shr al, 1
     out dx, al                  ; G = (2i mod 256)/4
     mov al, cl
-    shl al, 2
-    shr al, 2
     out dx, al                  ; B = (4i mod 256)/4
     inc cl
     jnz .pal
 
     mov ax, BACK_SEG
     mov es, ax
+    mov fs, ax                  ; source segment for the blit
 
 main_loop:
     ; zoom = 96 + sine[frame*2]/2  (range ~32..160)
-    mov bx, [frame]
-    add bx, bx
-    and bx, 0xFF
-    mov al, [sine+bx]
+    mov bx, sine                ; XLAT base (the index in AL wraps at 256)
+    mov al, [frame]
+    add al, al
+    xlat
     cbw
     sar ax, 1
     add ax, 96
     mov bp, ax                  ; BP = zoom
 
-    ; du = cos(frame) * zoom / 64, dv = sin(frame) * zoom / 64
-    mov bx, [frame]
-    add bx, 64
-    and bx, 0xFF
-    mov al, [sine+bx]
+    ; dv = sin(frame) * zoom / 64, du = cos(frame) * zoom / 64
+    mov al, [frame]
+    xlat
     cbw
-    imul bp
+    imul ax, bp
     sar ax, 6
-    mov [du], ax
-    mov bx, [frame]
-    and bx, 0xFF
-    mov al, [sine+bx]
+    mov dx, ax                  ; DX = dv, per-pixel step (8.8)
+    mov al, [frame]
+    add al, 64
+    xlat
     cbw
-    imul bp
+    imul ax, bp
     sar ax, 6
-    mov [dv], ax
+    mov bx, ax                  ; BX = du
 
     ; centre the rotation on the screen: start = -(160*du) + 100*dv, ...
-    mov ax, [du]
-    imul ax, ax, -160
-    mov bx, [dv]
-    imul bx, bx, 100
-    add ax, bx
+    imul ax, bx, -160
+    imul cx, dx, 100
+    add ax, cx
     mov [u_row], ax
-    mov ax, [dv]
-    imul ax, ax, -160
-    mov bx, [du]
-    imul bx, bx, -100
-    add ax, bx
+    imul ax, dx, -160
+    imul cx, bx, -100
+    add ax, cx
     mov [v_row], ax
 
     xor di, di
-    mov bx, [du]
-    mov dx, [dv]
-    mov word [tmp], 200
 row_loop:
     mov si, [u_row]
     mov bp, [v_row]
@@ -132,8 +109,8 @@ pix_loop:
     ; row step is perpendicular: (u,v) += (-dv, du)
     sub [u_row], dx
     add [v_row], bx
-    dec word [tmp]
-    jnz row_loop
+    cmp di, 64000
+    jne row_loop
 
     inc word [frame]
 
@@ -149,18 +126,14 @@ pix_loop:
     jz .vs_b
 
     ; blit
-    push ds
     push es
-    mov ax, BACK_SEG
-    mov ds, ax
     xor si, si
     mov ax, 0xA000
     mov es, ax
     xor di, di
     mov cx, 32000
-    rep movsw
+    rep fs movsw
     pop es
-    pop ds
 
     mov ah, 0x01
     int 0x16
@@ -172,5 +145,4 @@ pix_loop:
 
     mov ax, 0x03
     int 0x10
-    mov ax, 0x4C00
-    int 0x21
+    ret                     ; .COM exit: returns to the INT 20h at PSP:0000

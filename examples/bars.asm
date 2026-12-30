@@ -7,43 +7,29 @@ bits 16
 
 section .text
     ; Set VGA Mode 13h
-    MOV AX, 13h
-    INT 10h
+    mov ax, 13h
+    int 10h
 
     ; Set ES to VGA segment
-    MOV AX, 0xA000
-    MOV ES, AX
+    mov ax, 0xA000
+    mov es, ax
 
     ; Draw 16 vertical bars (20 pixels wide each = 320 total)
-    XOR DI, DI         ; Row counter (0-199)
+    ; The bars fill each row exactly, so DI just runs on into the next row
+    xor di, di
+    mov bl, 200        ; Rows left
 
 row_loop:
-    ; Calculate row start offset: row * 320
-    MOV AX, DI
-    MOV BX, 320
-    MUL BX             ; AX = row * 320
-    MOV SI, AX         ; SI = row start offset
-
-    ; For each row, draw 16 bars of 20 pixels each
-    MOV DL, 0          ; Color counter (0-15) - use DL instead of BL
+    xor ax, ax         ; AL = color (0-15)
 
 bar_loop:
-    ; Draw 20 pixels of current color (in DL)
-    MOV CX, 20
-    pixel_loop:
-        MOV BX, SI      ; BX = offset
-        MOV AL, DL      ; AL = color
-        MOV [ES:BX], AL ; Write pixel
-        INC SI          ; Next pixel
-        LOOP pixel_loop
+    mov cx, 20         ; 20 pixels of the current color
+    rep stosb
+    inc ax             ; Next color
+    cmp al, 16
+    jb bar_loop
 
-    INC DL             ; Next color
-    CMP DL, 16
-    JB bar_loop
+    dec bl
+    jnz row_loop
 
-    INC DI
-    CMP DI, 200
-    JB row_loop
-
-    mov ax, 4C00h
-    int 21h
+    ret                ; .COM exit: returns to the INT 20h at PSP:0000

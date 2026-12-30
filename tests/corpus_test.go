@@ -6,7 +6,6 @@ import (
 	"hash/fnv"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -76,7 +75,7 @@ func TestExamples(t *testing.T) {
 			if r.mode != 0x13 {
 				t.Errorf("expected mode 13h, got %02Xh", r.mode)
 			}
-			if !r.nonblank && !strings.Contains(f, "test-buffer") {
+			if !r.nonblank {
 				t.Errorf("screen is blank")
 			}
 		})

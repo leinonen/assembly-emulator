@@ -5,27 +5,20 @@ bits 16
 ; Fill entire screen with color
 section .text
     ; Set VGA Mode 13h
-    MOV AX, 13h
-    INT 10h
+    mov ax, 13h
+    int 10h
 
     ; Set ES to VGA segment (0xA000)
-    MOV AX, 0xA000
-    MOV ES, AX
+    mov ax, 0xA000
+    mov es, ax
 
     ; Fill entire screen (320x200 = 64000 pixels)
-    XOR DI, DI          ; Start at offset 0
-    MOV CX, 32000       ; 32000 words = 64000 bytes
-    MOV AX, 0x0F0F      ; Color 15 (white) in both bytes
-    REP STOSW            ; Fill screen
+    xor di, di          ; Start at offset 0
+    mov cx, 32000       ; 32000 words = 64000 bytes
+    mov ax, 0x0F0F      ; Color 15 (white) in both bytes
+    rep stosw            ; Fill screen
 
-    ; Busy-wait for keypress
-wait_loop:
-    MOV AH, 0x01
-    INT 0x16
-    JZ wait_loop
+    xor ah, ah          ; Wait for a key
+    int 0x16
 
-    MOV AH, 0x00
-    INT 0x16
-
-    mov ax, 4C00h
-    int 21h
+    ret                 ; .COM exit: returns to the INT 20h at PSP:0000
