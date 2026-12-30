@@ -120,7 +120,7 @@ The `examples/` directory contains demos for mode 13h. To run a demo, use
 |---|---|
 | **[plasma](examples/plasma.asm)** — plasma from a sine table<br>![plasma](examples/gifs/plasma.gif) | **[fire](examples/fire.asm)** — demoscene fire, DAC palette through 3C8h/3C9h<br>![fire](examples/gifs/fire.gif) |
 | **[tunnel](examples/tunnel.asm)** — angle and depth tables from the x87 (FPATAN, FSQRT)<br>![tunnel](examples/gifs/tunnel.gif) | **[rotozoom](examples/rotozoom.asm)** — a texture that turns and zooms in 8.8 fixed point<br>![rotozoom](examples/gifs/rotozoom.gif) |
-| **[cube](examples/cube.asm)** — a 3D wireframe cube that turns<br>![cube](examples/gifs/cube.gif) | **[starfield](examples/starfield.asm)** — perspective starfield with rotation<br>![starfield](examples/gifs/starfield.gif) |
+| **[cube](examples/cube.asm)** — a 3D wireframe cube that turns<br>![cube](examples/gifs/cube.gif) | **[starfield](examples/starfield.asm)** — perspective starfield<br>![starfield](examples/gifs/starfield.gif) |
 | **[sine_scroller](examples/sine_scroller.asm)** — text on a sine wave in the BIOS font<br>![sine_scroller](examples/gifs/sine_scroller.gif) | **[bouncing-line](examples/bouncing-line.asm)** — Bresenham line, double buffer and VSync<br>![bouncing-line](examples/gifs/bouncing-line.gif) |
 | **[cracktro](examples/cracktro.asm)** — crack intro with DAC copper bars, a starfield, typewriter pages, a sine scroller and a three-channel AdLib (OPL2) tune<br>![cracktro](examples/gifs/cracktro.gif) | **[uwloader](examples/uwloader.asm)** — port of the Underworld BBS loader (1994) by Air Richter, moon by Pinball Wizard, with flames, stars and text that folds<br>![uwloader](examples/gifs/uwloader.gif) |
 
