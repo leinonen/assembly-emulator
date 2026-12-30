@@ -343,7 +343,8 @@ player routine from `main` one time for each frame.
 Real intros usually synchronize to the music, not to the frame counter. The
 player knows the current row of the song, and the parts read that row.
 [examples/cracktro.asm](../../examples/cracktro.asm) has the same structure, with
-five effects and an OPL2 player on the same frame tick.
+four effects and an OPL2 player on the same frame tick. For flow charts of that
+intro, refer to [How a cracktro works](07-cracktro.md).
 
 ## 19. Going faster
 
@@ -411,4 +412,4 @@ disassemble it and study it.
 
 ---
 
-[← Part 4 — Sound](04-sound.md) · [Contents](README.md) · [Debugging and reference →](06-reference.md)
+[← Part 4 — Sound](04-sound.md) · [Contents](README.md) · [How a cracktro works →](07-cracktro.md)

@@ -97,4 +97,4 @@ segment A000h, 64000 bytes, one byte per pixel, colour = DAC index
 
 ---
 
-[← Part 5 — Making a demo](05-demo.md) · [Contents](README.md)
+[← How a cracktro works](07-cracktro.md) · [Contents](README.md)

@@ -21,6 +21,7 @@ for each listing:
 | **[Part 3 — Effects](03-effects.md)** | [11. Plasma](03-effects.md#11-plasma) · [12. Fire](03-effects.md#12-fire) · [13. Copper bars](03-effects.md#13-copper-bars) · [14. Starfield](03-effects.md#14-starfield) · [15. A sine scroller](03-effects.md#15-a-sine-scroller) |
 | **[Part 4 — Sound](04-sound.md)** | [16. The PC speaker](04-sound.md#16-the-pc-speaker) · [17. AdLib (OPL2) FM](04-sound.md#17-adlib-opl2-fm) |
 | **[Part 5 — Making a demo](05-demo.md)** | [18. Structure and a timeline](05-demo.md#18-structure-and-a-timeline) · [19. Going faster](05-demo.md#19-going-faster) · [20. Size coding](05-demo.md#20-size-coding) |
+| **[How a cracktro works](07-cracktro.md)** | flow charts of a complete intro: [one frame](07-cracktro.md#one-frame) · [copper bars](07-cracktro.md#copper-bars) · [stars](07-cracktro.md#stars) · [typewriter](07-cracktro.md#the-typewriter) · [scroller](07-cracktro.md#the-sine-scroller) · [music](07-cracktro.md#the-music-player) |
 | **[Debugging and reference](06-reference.md)** | [Debugging](06-reference.md#debugging) · [Cheat sheet](06-reference.md#cheat-sheet) |
 
 ## Getting set up
