@@ -20,7 +20,7 @@ NASM sources run unchanged.
   with `F1 <svc>` (ICEBP, only honoured when CS=F000) so hooked/chained
   vectors work; BDA at 0040:0000; INT 10h/16h/1Ah/15h services.
 - `emulator/dos/` INT 20h/21h, PSP, sandboxed files.
-- `loader/` .COM loader. `machine/` wires everything, virtual-clock throttle.
+- `loader/` .COM and MZ .EXE loaders. `machine/` wires everything, virtual-clock throttle.
 - `assembler/` NASM-compatible assembler (lexer, preprocessor, expr, parser,
   operand, table, encoder, only-grow relaxation).
 - `graphics/` Ebiten window, scancode keymap, GIF recorder, and `audio.go`

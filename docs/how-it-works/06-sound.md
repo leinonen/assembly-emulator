@@ -39,6 +39,13 @@ position at a constant rate, and this makes a square wave. Two bits in port
 samples and makes the wave. It also applies a small filter to prevent a click
 when the speaker goes on or off.
 
+A program can also play samples through the speaker. It sets channel 2 to mode 0,
+which makes one pulse for each byte that the program writes. A timer interrupt
+writes a new byte approximately 18,000 times in a second. The width of each pulse
+sets the average position of the speaker. The emulator calculates that average for
+each output sample. The example [`dynasty.asm`](../../examples/dynasty.asm) plays
+a full song with this method.
+
 ## AdLib: making tones from sine waves
 
 The OPL2 uses **frequency modulation** to make more complex sounds. Its basic

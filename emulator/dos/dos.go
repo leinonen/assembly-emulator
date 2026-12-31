@@ -1,4 +1,4 @@
-// Package dos implements the subset of MS-DOS needed to run .COM programs:
+// Package dos implements the subset of MS-DOS needed to run .COM and .EXE programs:
 // PSP construction, INT 20h/21h services (console, files, memory, time,
 // vectors, termination) with file access sandboxed to a directory.
 package dos
@@ -108,6 +108,16 @@ func (d *DOS) BuildPSP(cmdTail string) {
 	// INT 22h terminate address: point at our own exit stub (PSP:0000 int 20h).
 	mem.Write16(0x22*4, 0)
 	mem.Write16(0x22*4+2, PSPSeg)
+}
+
+// SetProgramSize gives the program a block of paras paragraphs from its PSP
+// and frees the memory above it (.EXE files state their maximum in the header).
+func (d *DOS) SetProgramSize(paras uint16) {
+	d.blocks = []block{{seg: PSPSeg, paras: paras}}
+	if top := PSPSeg + paras; top < MemTop {
+		d.blocks = append(d.blocks, block{seg: top, paras: MemTop - top, free: true})
+	}
+	d.Mem.Write16(uint32(PSPSeg)<<4+0x02, PSPSeg+paras)
 }
 
 // Call handles the F1 trap for vectors 20h and 21h. It returns true when

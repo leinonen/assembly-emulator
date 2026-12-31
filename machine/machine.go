@@ -136,6 +136,26 @@ func (m *Machine) LoadCOM(image []byte, cmdTail string) error {
 	return loader.LoadCOM(m.CPU, dos.PSPSeg, image)
 }
 
+// LoadEXE loads an MZ executable and prepares it to run.
+func (m *Machine) LoadEXE(image []byte, cmdTail string) error {
+	m.DOS.BuildPSP(cmdTail)
+	paras, err := loader.LoadEXE(m.CPU, dos.PSPSeg, dos.MemTop, image)
+	if err != nil {
+		return err
+	}
+	m.DOS.SetProgramSize(paras)
+	return nil
+}
+
+// Load loads a program and, as DOS does, uses its first bytes to select the
+// .EXE or .COM format.
+func (m *Machine) Load(image []byte, cmdTail string) error {
+	if loader.IsEXE(image) {
+		return m.LoadEXE(image, cmdTail)
+	}
+	return m.LoadCOM(image, cmdTail)
+}
+
 // advance is called by the CPU after each instruction.
 func (m *Machine) advance(cycles uint64) {
 	m.PIT.Advance(cycles)

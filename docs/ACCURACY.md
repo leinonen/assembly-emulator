@@ -90,6 +90,8 @@ On the 386:
 - In `machine`, port I/O (`IN`/`OUT`/`INS`/`OUTS`) uses approximately 1 µs of
   virtual time (ISA wait states). In the test suites, the CPU operates without
   `machine`, and port I/O has no added cost.
+- The CPU samples the trap flag before each instruction and traps after it. A
+  `REP` instruction traps one time at its end, not after each iteration.
 - The VGA renderer uses one palette for each scanline. A palette change in the
   middle of a line changes the full line.
 - The renderer reads the video memory, the fonts and all other VGA registers at
@@ -116,5 +118,6 @@ YM3812:
   connection.
 - Timer flags change when the CPU next moves the clock. Thus, they can be up to
   1 ms late while the CPU is halted.
-- The PC speaker is an ideal square wave through a one-pole low-pass filter. For
-  PWM playback, the time resolution is one instruction.
+- The PC speaker is an ideal square wave through a one-pole low-pass filter. In
+  PIT mode 0 (PWM playback), each output sample is the average of the pulses. The
+  time resolution is one instruction.

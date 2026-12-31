@@ -139,6 +139,12 @@ The [`loader`](../../loader/com.go) copies the file and sets the registers.
 `BuildPSP` in [`dos.go`](../../emulator/dos/dos.go) fills the first 256 bytes.
 These bytes are the *program segment prefix* (PSP).
 
+An `.EXE` file can have many segments. Its header, which starts with the letters
+`MZ`, gives the initial `CS:IP` and `SS:SP`. The file also has a list of the
+segment values in the code. The loader in [`exe.go`](../../loader/exe.go) puts the
+program after the PSP and adds the load segment to each of these values. At the
+start, `DS` and `ES` point to the PSP.
+
 ## A20
 
 The highest `segment:offset` is `FFFF:FFFF`, or 10FFEFh. This is a small

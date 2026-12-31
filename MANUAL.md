@@ -151,7 +151,7 @@ The CPU sends faults through the interrupt vector table, as real hardware does:
 | 0F | get mode |
 | 10h | palette (refer to the subsequent table) |
 | 11h | fonts (refer to the subsequent table) |
-| 12h | EGA data (BL=10h) |
+| 12h | EGA data (BL=10h), default palette loading on or off (BL=31h) |
 | 13h | write string |
 | 1Ah | display combination (VGA color) |
 
@@ -315,3 +315,6 @@ The window keeps the counter at the speed that `-speed` sets, in real time.
 - For the `squid1` tests, get
   [sqd1_src.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/sqd1_src.zip).
   Put `SQUID1.COM` in the corpus directory as `squid1/squid1.com`.
+- The `dynasty` tests compare `examples/dynasty.asm` with the original intro. To
+  run the original also, put `HT-DNS1.EXE` in the corpus directory as
+  `dynasty/ht-dns1.exe`.

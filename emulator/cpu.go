@@ -476,13 +476,11 @@ func (c *CPU) Step() error {
 	inhibit := c.intInhibit
 	c.intInhibit = false
 
-	if c.Flags&FlagTF != 0 && !inhibit {
-		// Single-step trap after the previous instruction.
-		c.Interrupt(1)
-	}
+	// The CPU samples TF before the instruction and traps after it. Thus, an
+	// IRET or POPF that sets TF lets one more instruction run.
+	singleStep := c.Flags&FlagTF != 0
 
 	c.LastVector = -1
-	start := c.EIP
 	if err := c.execute(); err != nil {
 		return err
 	}
@@ -495,7 +493,13 @@ func (c *CPU) Step() error {
 	if c.Clock != nil {
 		c.Clock(cyc)
 	}
-	_ = start
+
+	// An INT or a fault clears TF on entry, so the handler does not trap. A
+	// load of SS holds the trap off until after the next instruction, but STI
+	// only holds off hardware interrupts.
+	if singleStep && c.LastVector < 0 && (!c.intInhibit || c.in.op == 0xFB) {
+		c.Interrupt(1)
+	}
 
 	if !inhibit && !c.intInhibit && c.Flags&FlagIF != 0 && c.PendingIRQ != nil && !c.Halted {
 		if v := c.PendingIRQ(); v >= 0 {

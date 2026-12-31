@@ -63,7 +63,12 @@ func (b *BIOS) setMode(mode uint8, noClear bool) {
 	default:
 		return // unsupported: leave state
 	}
+	dac := v.DAC
 	v.SetMode(m)
+	if mem.Read8(bdaVideoFlags)&vgaKeepPalette != 0 {
+		v.DAC = dac
+		v.SettlePalette()
+	}
 	mem.Write8(bdaVideoMode, m)
 	cols, rows := 80, 25
 	pageSize := 4096
@@ -410,7 +415,14 @@ func (b *BIOS) int10(c *emulator.CPU) {
 			c.SetCX(0x0009)
 		case 0x30: // scan lines
 			c.SetAL(0x12)
-		case 0x31, 0x32, 0x33, 0x34, 0x35, 0x36:
+		case 0x31: // default palette loading: AL=0 on, AL=1 off
+			flags := mem.Read8(bdaVideoFlags) &^ vgaKeepPalette
+			if c.AL() != 0 {
+				flags |= vgaKeepPalette
+			}
+			mem.Write8(bdaVideoFlags, flags)
+			c.SetAL(0x12)
+		case 0x32, 0x33, 0x34, 0x35, 0x36:
 			c.SetAL(0x12)
 		}
 	case 0x13: // write string

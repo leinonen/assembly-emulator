@@ -36,6 +36,39 @@ func TestSpeakerTone(t *testing.T) {
 	}
 }
 
+// TestSpeakerPWM reloads channel 2 in mode 0 at a fixed rate, as sample
+// players do. A longer count keeps the output low for more of each period.
+func TestSpeakerPWM(t *testing.T) {
+	level := func(width uint8) int32 {
+		pit := NewPIT(NewPIC(), PITClock) // one cycle is one tick
+		mix := NewMixer(NewOPL2(PITClock, SampleRate), NewSpeaker(pit, SampleRate), PITClock, SampleRate)
+		var got []int16
+		mix.Tap = func(m []int16) { got = append(got, m...) }
+		mix.Enable(0)
+		pit.Out8(0x43, 0x90) // channel 2, lsb only, mode 0
+		pit.Out8(0x61, 0x03)
+		for i := 0; i < 1000; i++ {
+			pit.Out8(0x42, width)
+			for j := 0; j < 64; j++ {
+				pit.Advance(1)
+				mix.Advance(1)
+			}
+		}
+		var sum int32
+		tail := got[len(got)/2:]
+		for _, v := range tail {
+			sum += int32(v)
+		}
+		return sum / int32(len(tail))
+	}
+	for _, width := range []uint8{1, 16, 32, 48} {
+		want := speakerAmp * (64 - int32(width)) / 64
+		if got := level(width); got < want-150 || got > want+150 {
+			t.Errorf("width %d: level %d, want about %d", width, got, want)
+		}
+	}
+}
+
 func TestMixerSampleCount(t *testing.T) {
 	run := func(chunk uint64) (int, []int16) {
 		pic := NewPIC()

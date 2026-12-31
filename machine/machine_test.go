@@ -225,3 +225,87 @@ func TestFinalFrameAfterQuickExit(t *testing.T) {
 		t.Errorf("first pixels = %v, want white then black", f.Pix[:8])
 	}
 }
+
+// testEXE returns an MZ file whose code segment follows a data paragraph. The
+// program reads the exit code through a relocated segment value.
+func testEXE() []byte {
+	module := make([]byte, 0x20)
+	module[0] = 0x2A            // data segment 0000: exit code
+	copy(module[0x10:], []byte{ // code segment 0001
+		0xB8, 0x00, 0x00, // mov ax,0000 (relocated)
+		0x8E, 0xD8, // mov ds,ax
+		0xA0, 0x00, 0x00, // mov al,[0]
+		0xB4, 0x4C, 0xCD, 0x21, // mov ah,4Ch / int 21h
+	})
+	h := make([]byte, 0x20)
+	w := func(off int, v uint16) { h[off], h[off+1] = byte(v), byte(v>>8) }
+	copy(h, "MZ")
+	w(0x02, 0x40) // bytes in the last page
+	w(0x04, 1)    // pages
+	w(0x06, 1)    // relocations
+	w(0x08, 2)    // header paragraphs
+	w(0x0A, 0x10) // extra memory: minimum and maximum
+	w(0x0C, 0x20)
+	w(0x0E, 2) // SS:SP
+	w(0x10, 0x100)
+	w(0x16, 1)    // CS (IP = 0)
+	w(0x18, 0x1C) // relocation table: 0001:0001
+	w(0x1C, 1)
+	w(0x1E, 1)
+	return append(h, module...)
+}
+
+func TestLoadEXE(t *testing.T) {
+	m := newTestMachine(nil)
+	if err := m.Load(testEXE(), " x"); err != nil {
+		t.Fatal(err)
+	}
+	c := m.CPU
+	if c.DS() != 0x800 || c.ES() != 0x800 || c.CS() != 0x811 || c.IP() != 0 || c.SS() != 0x812 || c.SP() != 0x100 {
+		t.Errorf("DS=%04X ES=%04X CS:IP=%04X:%04X SS:SP=%04X:%04X", c.DS(), c.ES(), c.CS(), c.IP(), c.SS(), c.SP())
+	}
+	// PSP (10h) + module (2) + maximum extra memory (20h) paragraphs.
+	if top := m.Mem.Read16(0x8002); top != 0x832 {
+		t.Errorf("end of program block %04X, want 0832", top)
+	}
+	if err := m.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Exited() || m.ExitCode() != 0x2A {
+		t.Errorf("exited=%v code=%02X, want 2A", m.Exited(), m.ExitCode())
+	}
+}
+
+func TestLoadEXEDamaged(t *testing.T) {
+	for name, change := range map[string]func([]byte){
+		"header size": func(b []byte) { b[8] = 0xFF },
+		"relocations": func(b []byte) { b[7] = 0xFF },
+		"memory":      func(b []byte) { b[0x0B] = 0xFF },
+	} {
+		image := testEXE()
+		change(image)
+		if err := newTestMachine(nil).Load(image, ""); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// INT 10h AH=12h BL=31h AL=1 keeps the palette through a mode change.
+func TestKeepPalette(t *testing.T) {
+	m := newTestMachine(nil)
+	if err := m.LoadCOM([]byte{
+		0xB8, 0x01, 0x12, 0xB3, 0x31, 0xCD, 0x10, // mov ax,1201h / mov bl,31h / int 10h
+		0xBA, 0xC8, 0x03, 0xB0, 0x00, 0xEE, // mov dx,3C8h / mov al,0 / out dx,al
+		0x42, 0xB0, 0x2A, 0xEE, 0xEE, 0xEE, // inc dx / mov al,2Ah / out dx,al (3 times)
+		0xB8, 0x0D, 0x00, 0xCD, 0x10, // mov ax,0Dh / int 10h
+		0xB8, 0x00, 0x4C, 0xCD, 0x21,
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if m.VGA.Mode != 0x0D || m.VGA.DAC[0] != [3]uint8{0x2A, 0x2A, 0x2A} {
+		t.Errorf("mode %02Xh, color 0 = %v", m.VGA.Mode, m.VGA.DAC[0])
+	}
+}

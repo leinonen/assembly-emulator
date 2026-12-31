@@ -15,6 +15,11 @@ type PIT struct {
 	Ticks   uint64 // total PIT ticks elapsed
 	gate2   bool
 	spkData bool
+
+	// Time in PIT ticks for the one-shot (mode 0) speaker output since the
+	// last call to PulseLevel, and the part of it with the cone pushed out.
+	pulseTicks, pulseHigh uint64
+	pulseLast             float64
 }
 
 type pitChannel struct {
@@ -59,10 +64,51 @@ func (p *PIT) Advance(cycles uint64) {
 		return
 	}
 	p.Ticks += ticks
+	if p.ch[2].mode == 0 {
+		p.addPulse(ticks)
+	}
 	for i := range p.ch {
 		p.tick(i, ticks)
 	}
 }
+
+// addPulse accounts for n ticks of the channel 2 output in mode 0: low while
+// the counter runs, then high. A program that reloads the counter at a fixed
+// rate plays samples through the pulse width.
+func (p *PIT) addPulse(n uint64) {
+	p.pulseTicks += n
+	if !p.spkData {
+		return
+	}
+	c := &p.ch[2]
+	if !c.output {
+		if !c.armed {
+			return // no count loaded yet: the output stays low
+		}
+		low := uint64(c.count)
+		if low == 0 {
+			low = 0x10000
+		}
+		if n <= low {
+			return
+		}
+		n -= low
+	}
+	p.pulseHigh += n
+}
+
+// PulseLevel returns the average speaker level (0-1) in mode 0 since the last
+// call. Without new ticks it repeats the last level.
+func (p *PIT) PulseLevel() float64 {
+	if p.pulseTicks > 0 {
+		p.pulseLast = float64(p.pulseHigh) / float64(p.pulseTicks)
+		p.pulseTicks, p.pulseHigh = 0, 0
+	}
+	return p.pulseLast
+}
+
+// OneShot reports whether channel 2 is in mode 0 (interrupt on terminal count).
+func (p *PIT) OneShot() bool { return p.ch[2].mode == 0 }
 
 // NextEventCycles returns an estimate of CPU cycles until channel 0
 // fires next (used to fast-forward while halted).

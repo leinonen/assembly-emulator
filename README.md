@@ -1,6 +1,6 @@
 # asm-emu — a DOS PC emulator with a built-in assembler
 
-`asm-emu` runs real DOS `.COM` programs and assembly sources in NASM syntax.
+`asm-emu` runs real DOS `.COM` and `.EXE` programs and assembly sources in NASM syntax.
 It emulates a 386-class PC with VGA graphics. The emulator is written in Go.
 
 - **Accurate CPU**: The CPU executes real x86 machine code, from the 8086 to
@@ -18,7 +18,7 @@ It emulates a 386-class PC with VGA graphics. The emulator is written in Go.
   - real vertical and horizontal retrace timing on port `3DAh`.
 - **Sound**: The machine has an AdLib-compatible OPL2 (Yamaha YM3812) FM
   synthesizer on ports `388h`/`389h`. It also has the PC speaker (PIT channel 2
-  and port `61h`). The mixer sends 48 kHz audio to the window or to a `-wav`
+  and port `61h`), which can play samples through the pulse width. The mixer sends 48 kHz audio to the window or to a `-wav`
   file.
 - **BIOS and DOS**: The BIOS supplies INT 10h/11h/12h/13h/15h/16h/1Ah services
   and a BIOS data area. Programs can hook the interrupt vector table (timer,
@@ -53,7 +53,7 @@ sudo apt install gcc pkg-config libasound2-dev libgl1-mesa-dev libx11-dev \
 
 ```
 asm-emu run examples/plasma.asm          # assemble and run a source file
-asm-emu run FIRE.COM                     # run a DOS .COM binary
+asm-emu run FIRE.COM                     # run a DOS .COM or .EXE binary
 asm-emu asm examples/fire.asm -o fire.com [-l fire.lst]   # assemble only
 ```
 
@@ -113,8 +113,8 @@ the instruction set, the BIOS/DOS services and the I/O ports.
 
 ## Examples
 
-The `examples/` directory contains demos for mode 13h. To run a demo, use
-`asm-emu run examples/<name>.asm`. Push ESC to stop it.
+The `examples/` directory contains demos. Most of them use mode 13h. To run a
+demo, use `asm-emu run examples/<name>.asm`. Push ESC to stop it.
 
 | | |
 |---|---|
@@ -123,6 +123,7 @@ The `examples/` directory contains demos for mode 13h. To run a demo, use
 | **[cube](examples/cube.asm)** — a 3D wireframe cube that turns<br>![cube](examples/gifs/cube.gif) | **[starfield](examples/starfield.asm)** — perspective starfield<br>![starfield](examples/gifs/starfield.gif) |
 | **[sine_scroller](examples/sine_scroller.asm)** — text on a sine wave in the BIOS font<br>![sine_scroller](examples/gifs/sine_scroller.gif) | **[bouncing-line](examples/bouncing-line.asm)** — Bresenham line, double buffer and VSync<br>![bouncing-line](examples/gifs/bouncing-line.gif) |
 | **[cracktro](examples/cracktro.asm)** — crack intro with DAC copper bars, a starfield, typewriter pages, a sine scroller and a three-channel AdLib (OPL2) tune<br>![cracktro](examples/gifs/cracktro.gif) | **[uwloader](examples/uwloader.asm)** — port of the Underworld BBS loader (1994) by Air Richter, moon by Pinball Wizard, with flames, stars and text that folds<br>![uwloader](examples/gifs/uwloader.gif) |
+| **[dynasty](examples/dynasty.asm)** — port of a Dynasty intro (1996) by Hetero and LKCC, with music by Jozz on the PC speaker<br>![dynasty](examples/gifs/dynasty.gif) | |
 
 These examples have no GIF:
 
@@ -163,6 +164,15 @@ Air Richter of HaRDCoDE wrote the original code, and Pinball Wizard drew the moo
 All rights to the original work stay with them. The original archive does not
 contain a license.
 
+The file [examples/dynasty.asm](examples/dynasty.asm) is a port of an intro of the
+group **Dynasty** from 1996. It shows stars with a shadow in the EGA mode 0Dh. A
+ProTracker module plays through the PC speaker. Hetero and LKCC wrote the code,
+and Jozz of TRSI wrote the music. All rights to the original work stay with them.
+
+There is no source for this intro. The port comes from a disassembly of the
+original file `HT-DNS1.EXE`. Two protection layers pack that file, and it unpacks
+correctly in the emulator. The port shows the same picture in each frame.
+
 ## Testing
 
 ```
@@ -181,7 +191,6 @@ in `~/.cache/asm-emu/`. For the exact locations, refer to
 - There is no Sound Blaster digital audio. The sound sources are the OPL2 and
   the speaker.
 - There is no mouse.
-- The loader does not accept `.EXE` files at this time.
 - The assembler does not accept MASM or TASM syntax.
 - The time source is a simple virtual clock. It is not cycle-accurate.
 
@@ -193,6 +202,7 @@ files, because they contain the work of other authors:
 | File | Authors |
 |------|---------|
 | `examples/uwloader.asm`, `examples/gifs/uwloader.gif` | Air Richter (code) and Pinball Wizard (moon) |
+| `examples/dynasty.asm`, `examples/dynasty/`, `examples/gifs/dynasty.gif` | Hetero and LKCC (code), Jozz (music) |
 | `docs/images/squid1.png` | cld and The Doctor (the SQUID1 intro) |
 
 The 8x8 font in `font/cp437font8x8.go` is in the public domain. It comes from the

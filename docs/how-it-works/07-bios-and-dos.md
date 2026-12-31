@@ -144,7 +144,6 @@ programs.**
 
 ### Not supported
 
-- `.EXE` files
 - a call to start a different program (`int 21h/4Bh`)
 - calls to create or remove directories
 - disk access through `int 13h`.

@@ -72,8 +72,12 @@ func TestExamples(t *testing.T) {
 				t.Fatalf("assemble: %v", err)
 			}
 			r := runProgram(t, bin, 20_000_000)
-			if r.mode != 0x13 {
-				t.Errorf("expected mode 13h, got %02Xh", r.mode)
+			mode := uint8(0x13)
+			if filepath.Base(f) == "dynasty.asm" {
+				mode = 0x03 // it shows a text screen first, then mode 0Dh
+			}
+			if r.mode != mode {
+				t.Errorf("expected mode %02Xh, got %02Xh", mode, r.mode)
 			}
 			if !r.nonblank {
 				t.Errorf("screen is blank")
@@ -265,4 +269,105 @@ func TestUWLoaderPort(t *testing.T) {
 	if !m.Exited() {
 		t.Error("ESC did not end the intro")
 	}
+}
+
+// pulseTap calls a function for each byte written to PIT channel 2.
+type pulseTap struct {
+	*emio.PIT
+	pulse func(uint8)
+}
+
+func (p pulseTap) Out8(port uint16, v uint8) {
+	p.pulse(v)
+	p.PIT.Out8(port, v)
+}
+
+// dynastyHashes runs a version of the Dynasty intro. It hashes the visible
+// video memory and the palette for the first frames of the main loop that poll
+// port 60h, and the first speaker pulses. Then it checks that ESC ends the
+// intro.
+func dynastyHashes(t *testing.T, image []byte) (video, sound uint64) {
+	t.Helper()
+	const frames, pulses = 500, 100_000
+	m := machine.New(machine.Options{Unlimited: true, Root: t.TempDir(), Clock: fixedClock, MaxInsns: 100_000_000})
+	hv, hs, nv, ns := fnv.New64a(), fnv.New64a(), 0, 0
+	m.Bus.Map(0x42, 0x42, pulseTap{m.PIT, func(v uint8) {
+		if ns++; ns <= pulses {
+			hs.Write([]byte{v})
+		}
+	}})
+	m.Bus.Map(0x60, 0x60, pollTap{m.KBD, func() {
+		if nv++; nv > frames {
+			return
+		}
+		for p := range m.VGA.Planes {
+			hv.Write(m.VGA.Planes[p][:8000])
+		}
+		for _, rgb := range m.VGA.DAC[:16] {
+			hv.Write(rgb[:])
+		}
+		if nv == frames {
+			m.KeyDown(0x01, false)
+		}
+	}})
+	if err := m.Load(image, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if nv < frames || ns < pulses {
+		t.Errorf("only %d frames and %d pulses", nv, ns)
+	}
+	if !m.Exited() {
+		t.Error("ESC did not end the intro")
+	}
+	return hv.Sum64(), hs.Sum64()
+}
+
+// The hashes of the original intro, which the port must also give.
+const (
+	dynastyVideo = uint64(0xa01b322782763e47)
+	dynastySound = uint64(0x9d9e650bf021e7a4)
+)
+
+func checkDynasty(t *testing.T, image []byte) {
+	t.Helper()
+	video, sound := dynastyHashes(t, image)
+	if video != dynastyVideo {
+		t.Errorf("video hash = %#x, want %#x", video, dynastyVideo)
+	}
+	if sound != dynastySound {
+		t.Errorf("sound hash = %#x, want %#x", sound, dynastySound)
+	}
+}
+
+func TestDynastyPort(t *testing.T) {
+	t.Parallel()
+	const src = "../examples/dynasty.asm"
+	text, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := assembler.Assemble(text, assembler.Options{Filename: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDynasty(t, image)
+}
+
+// TestDynastyOriginal runs the original .EXE, whose protection single-steps
+// its own code with the trap flag.
+func TestDynastyOriginal(t *testing.T) {
+	t.Parallel()
+	dir := os.Getenv("ASM_EMU_CORPUS_DIR")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".cache", "asm-emu", "corpus")
+	}
+	image, err := os.ReadFile(filepath.Join(dir, "dynasty", "ht-dns1.exe"))
+	if err != nil {
+		t.Skipf("corpus file missing: %v", err)
+	}
+	checkDynasty(t, image)
 }

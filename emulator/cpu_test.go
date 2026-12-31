@@ -242,3 +242,32 @@ func TestBitOps(t *testing.T) {
 		t.Errorf("movsx: AX=%04X", c.AX())
 	}
 }
+
+// A handler that returns with TF set must let one instruction run before the
+// next trap. Self-tracing code depends on this.
+func TestSingleStepTrap(t *testing.T) {
+	setup := func(c *CPU) {
+		c.Mem.Write16(1*4, 0x200) // INT 1: inc bx / iret
+		copy(c.Mem.RAM[0x200:], []byte{0x43, 0xCF})
+	}
+	// push 0102h / popf / inc ax / inc ax / push 0002h / popf / inc ax
+	code := []byte{0x68, 0x02, 0x01, 0x9D, 0x40, 0x40, 0x6A, 0x02, 0x9D, 0x40}
+	// 7 instructions, and two in the handler for each of 4 traps: after both
+	// INC, the PUSH and the POPF that clears TF, but not after the first POPF.
+	c := run(t, code, 7+4*2, setup)
+	if c.BX() != 4 || c.AX() != 3 || c.IP() != 0x100+uint16(len(code)) {
+		t.Errorf("traps=%d ax=%d ip=%04X, want 4, 3, %04X", c.BX(), c.AX(), c.IP(), 0x100+len(code))
+	}
+}
+
+// A load of SS delays the trap by one instruction, so SS:SP can change safely.
+func TestSingleStepAfterMovSS(t *testing.T) {
+	c := run(t, []byte{0x8E, 0xD0, 0x40}, 2, func(c *CPU) { // mov ss,ax / inc ax
+		c.SetAX(0x1000)
+		c.Flags |= FlagTF
+		c.Mem.Write16(1*4, 0x200)
+	})
+	if c.IP() != 0x200 || c.AX() != 0x1001 {
+		t.Errorf("ip=%04X ax=%04X, want the trap after INC", c.IP(), c.AX())
+	}
+}

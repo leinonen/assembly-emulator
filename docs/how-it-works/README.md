@@ -79,7 +79,7 @@ In the code, each part is a Go type. `machine.New` in
 | BIOS | [`emulator/bios/`](../../emulator/bios) |
 | DOS | [`emulator/dos/`](../../emulator/dos) |
 | Assembler | [`assembler/`](../../assembler) |
-| `.COM` loader | [`loader/`](../../loader) |
+| `.COM` and `.EXE` loader | [`loader/`](../../loader) |
 | Window, keyboard input, audio output, GIF | [`graphics/`](../../graphics) |
 
 The core does not use the window. A headless run uses the same machine, but no

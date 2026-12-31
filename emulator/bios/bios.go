@@ -70,9 +70,14 @@ const (
 	bdaCharH      = 0x485
 	bdaVideoCtl   = 0x487
 	bdaVideoSw    = 0x488
+	bdaVideoFlags = 0x489
 	bdaKbFlags3   = 0x496
 	bdaKbLED      = 0x497
 )
+
+// vgaKeepPalette in bdaVideoFlags: a mode change does not load the default
+// palette (INT 10h AH=12h BL=31h).
+const vgaKeepPalette = 0x08
 
 // Vectors with a Go service behind a simple stub.
 var stubVectors = []uint8{0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x17, 0x1A, 0x33, 0x2F, 0x20, 0x21}

@@ -1,4 +1,4 @@
-// Command asm-emu runs DOS .COM programs (and, once assembled, NASM-syntax
+// Command asm-emu runs DOS .COM and .EXE programs (and, once assembled, NASM-syntax
 // sources) on an emulated 386 PC with VGA graphics.
 package main
 
@@ -16,7 +16,7 @@ import (
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `usage:
-  asm-emu run [flags] <file.com|file.asm> [args...]   run a program
+  asm-emu run [flags] <file.com|file.exe|file.asm> [args...]   run a program
   asm-emu asm <file.asm> -o <file.com>                assemble to a .COM
 
 run flags:
@@ -80,7 +80,7 @@ func runCmd(args []string) int {
 		return 1
 	}
 	m := machine.New(opts)
-	if err := m.LoadCOM(image, tail); err != nil {
+	if err := m.Load(image, tail); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
@@ -133,7 +133,7 @@ func runCmd(args []string) int {
 
 var startTime = time.Now()
 
-// loadProgram returns the .COM image for a path, assembling sources.
+// loadProgram returns the program image for a path, assembling sources.
 func loadProgram(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
