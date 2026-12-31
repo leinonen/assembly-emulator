@@ -170,7 +170,9 @@ ProTracker module plays through the PC speaker. Hetero and LKCC wrote the code,
 and Jozz of TRSI wrote the music. All rights to the original work stay with them.
 
 There is no source for this intro. The port comes from a disassembly of the
-original file `HT-DNS1.EXE`. Two protection layers pack that file, and it unpacks
+original file `HT-DNS1.EXE`, which is in
+[siedler_2_cracktro.zip](https://files.scene.org/view/demos/compilations/lost_found_and_more/cracktro/siedler_2_cracktro.zip)
+on scene.org. Two protection layers pack that file, and it unpacks
 correctly in the emulator. The port shows the same picture in each frame.
 
 ## Testing

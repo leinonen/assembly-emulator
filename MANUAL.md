@@ -316,5 +316,7 @@ The window keeps the counter at the speed that `-speed` sets, in real time.
   [sqd1_src.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/sqd1_src.zip).
   Put `SQUID1.COM` in the corpus directory as `squid1/squid1.com`.
 - The `dynasty` tests compare `examples/dynasty.asm` with the original intro. To
-  run the original also, put `HT-DNS1.EXE` in the corpus directory as
+  run the original also, get
+  [siedler_2_cracktro.zip](https://files.scene.org/view/demos/compilations/lost_found_and_more/cracktro/siedler_2_cracktro.zip).
+  Put `HT-DNS1.EXE` in the corpus directory as
   `dynasty/ht-dns1.exe`.

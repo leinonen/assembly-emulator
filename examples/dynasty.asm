@@ -12,7 +12,8 @@ bits 16
 ; files in the directory examples/dynasty.
 ;
 ; There is no original source. This port comes from the disassembly of
-; HT-DNS1.EXE, after its two protection layers unpacked it in the emulator.
+; HT-DNS1.EXE, after its two protection layers unpacked it in the emulator:
+; https://files.scene.org/view/demos/compilations/lost_found_and_more/cracktro/siedler_2_cracktro.zip
 ;
 ; The port has the same picture in each frame and sends the same samples to
 ; the PC speaker. These are the differences:
