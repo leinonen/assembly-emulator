@@ -43,11 +43,11 @@ programs.
 |-----------|---------|
 | `org addr` | Sets the load address of the first byte. Use `100h` for `.COM`. |
 | `bits 16` / `cpu 386` / `use16` | Accepted. The assembler makes only 16-bit code. |
-| `section .text` / `.data` / `.bss` (`segment` too) | The assembler writes `.text` first and `.data` second. `.bss` reserves space after them and writes no bytes. |
+| `section name [align=n]` (`segment` too) | The assembler writes `.text` first and then the other sections in the order of their definition. `.bss` reserves space after them and writes no bytes. Each section starts at a multiple of 4, but `.text` has no alignment. `align=n` changes this. Names are case-sensitive. |
 | `db dw dd dq dt` | Defines data, for example `db 'text', 13, 10, '$'`. `dd 1.5`/`dq 1.5`/`dt 1.5` accept floats. |
 | `resb resw resd resq` | Reserves space that contains zeros (`buf resb 256`). |
 | `times n item` | Repeats an instruction or a data item (`times 510-($-$$) db 0`). |
-| `align n[, item]` | Adds bytes until the address is a multiple of `n`. The default is `nop` in `.text` and zero in other sections. You can give a different item. |
+| `align n[, item]` | Adds bytes until the address is a multiple of `n`. The default is `nop`. You can give a different item. The section also starts at a multiple of `n` or more. `alignb` adds zeros. |
 | `incbin "file"[, skip[, len]]` | Includes a binary file. |
 | `name equ expr` | Defines a constant. |
 | `global`, `extern`, `default`, `absolute` | Accepted and ignored. |
@@ -79,6 +79,7 @@ programs.
 - **Jumps**: `jmp short l`, `jmp near l`, `jmp far [m]`, `jmp seg:off`, `call
   far [m]`. For `jmp` and conditional jumps, the assembler uses the short form
   if the target is in range. If not, it uses the near form.
+  `jmp strict near l` always uses the near form.
 - **Prefixes**: `rep repe repz repne repnz lock`, `o16 o32 a16 a32`. You can
   also put a segment override before the mnemonic (`es lodsb`).
 

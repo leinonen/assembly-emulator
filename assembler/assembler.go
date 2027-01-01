@@ -19,7 +19,7 @@ type Options struct {
 
 // Assemble assembles NASM-syntax source into a flat binary.
 func Assemble(src []byte, opts Options) ([]byte, error) {
-	as := &Assembler{opts: opts, symbols: map[string]*symbol{}}
+	as := &Assembler{opts: opts, symbols: map[string]*symbol{}, equs: map[string]int64{}}
 	if opts.Filename == "" {
 		as.opts.Filename = "<input>"
 	}
@@ -49,6 +49,7 @@ type section struct {
 	data   []byte
 	size   int64 // size after the current pass
 	start  int64 // address of the section start (after layout)
+	align  int64 // the start address is a multiple of this
 }
 
 // item is one assembled unit (instruction, data, directive).
@@ -93,6 +94,7 @@ type Assembler struct {
 	opts      Options
 	pp        *preprocessor
 	symbols   map[string]*symbol
+	equs      map[string]int64 // EQU constants that need no address
 	items     []*item
 	sections  []*section
 	curSect   int
@@ -239,10 +241,18 @@ func (as *Assembler) sectionIndex(name string) int {
 			return i
 		}
 	}
-	nobits := name == ".bss"
-	as.sections = append(as.sections, &section{name: name, nobits: nobits})
+	align := int64(4)
+	if name == ".text" {
+		align = 1
+	}
+	as.sections = append(as.sections, &section{name: name, nobits: name == ".bss", align: align})
 	return len(as.sections) - 1
 }
+
+func isPowerOfTwo(n int64) bool { return n > 0 && n&(n-1) == 0 }
+
+// alignUp returns the first multiple of n from v.
+func alignUp(v, n int64) int64 { return v + (n-v%n)%n }
 
 // assemble runs sizing passes until addresses converge, then encodes.
 func (as *Assembler) assemble() ([]byte, error) {
@@ -293,8 +303,11 @@ func (as *Assembler) assemble() ([]byte, error) {
 	// Layout: progbits sections in order, then nobits (not emitted).
 	var out []byte
 	for _, s := range as.sections {
-		if s.nobits {
+		if s.nobits || len(s.data) == 0 {
 			continue
+		}
+		if gap := s.start - as.org - int64(len(out)); gap > 0 {
+			out = append(out, make([]byte, gap)...)
 		}
 		out = append(out, s.data...)
 	}
@@ -309,16 +322,16 @@ func (as *Assembler) runPass() error {
 		if s.nobits {
 			continue
 		}
-		s.start = addr
-		addr += s.size
+		s.start = alignUp(addr, s.align)
+		addr = s.start + s.size
 		s.data = s.data[:0]
 	}
 	for _, s := range as.sections {
 		if !s.nobits {
 			continue
 		}
-		s.start = addr
-		addr += s.size
+		s.start = alignUp(addr, s.align)
+		addr = s.start + s.size
 	}
 	sizes := make([]int64, len(as.sections))
 	as.lastLabel = ""
@@ -448,14 +461,19 @@ func (as *Assembler) sizeItem(it *item) (int64, error) {
 		if n <= 0 || r.unres {
 			n = 1
 		}
+		if !r.unres && r.val > 0 && !isPowerOfTwo(n) {
+			return 0, as.errorf(it.line, "alignment %d is not a power of two", n)
+		}
+		// The section gets at least the same alignment.
+		if s := as.sections[it.sect]; n > s.align {
+			s.align = n
+			as.changed = true
+		}
 		off := as.curAddr - as.sectionStart()
 		pad := (n - off%n) % n
 		if as.final {
 			it.bytes = make([]byte, pad)
 			fill := byte(0x90)
-			if as.sections[it.sect].name != ".text" && it.inner == nil {
-				fill = 0
-			}
 			if it.inner != nil {
 				// align n, <data directive>: use its first byte pattern
 				if _, err := as.sizeItem(it.inner); err != nil {

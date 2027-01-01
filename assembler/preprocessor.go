@@ -143,8 +143,25 @@ func (p *preprocessor) emitLine(text string, l rawLine) error {
 			return p.expandMulti(m, toks[idx+1:], l)
 		}
 	}
+	p.noteEqu(toks, l)
 	p.out = append(p.out, srcLine{toks: toks, file: l.file, line: l.line})
 	return nil
+}
+
+// noteEqu keeps the value of "name equ expr", for the directives that follow
+// and for the passes. A value that needs an address is not available yet.
+func (p *preprocessor) noteEqu(toks []token, l rawLine) {
+	k := 1
+	if len(toks) >= 2 && toks[1].is(":") {
+		k = 2
+	}
+	if len(toks) <= k+1 || toks[0].kind != tkIdent || !toks[k].isIdent("equ") || strings.HasPrefix(toks[0].text, ".") {
+		return
+	}
+	// The passes report the errors.
+	if r, err := p.as.evalExpr(toks[k+1:], l); err == nil && !r.unres && !r.usedLabel {
+		p.as.equs[toks[0].text] = r.val
+	}
 }
 
 // expandSingle substitutes single-line macros in a token list.

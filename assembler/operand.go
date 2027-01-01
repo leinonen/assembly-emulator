@@ -68,7 +68,8 @@ type operand struct {
 	// jump distance hints
 	short, near, far bool
 	strict           bool
-	dispSize         int // forced displacement size inside [] (byte/word/dword)
+	to               bool // keyword TO before an FPU register
+	dispSize         int  // forced displacement size inside [] (byte/word/dword)
 }
 
 type instruction struct {
@@ -93,7 +94,7 @@ func (as *Assembler) parseInstruction(toks []token, l rawLine) (*instruction, er
 			i++
 			continue
 		}
-		if r, ok := registers[w]; ok && r.class == rcSeg && i+1 < len(toks) && toks[i+1].kind == tkIdent && isMnemonic(toks[i+1].text) {
+		if r, ok := registers[w]; ok && r.class == rcSeg && i+1 < len(toks) && toks[i+1].kind == tkIdent && (isMnemonic(toks[i+1].text) || prefixWords[strings.ToLower(toks[i+1].text)]) {
 			in.segPrefix = r.num
 			i++
 			continue
@@ -151,6 +152,12 @@ func (as *Assembler) parseOperand(toks []token, l rawLine) (operand, error) {
 			op.strict = true
 			toks = toks[1:]
 			continue
+		case "to":
+			if len(toks) > 1 && strings.HasPrefix(strings.ToLower(toks[1].text), "st") {
+				op.to = true
+				toks = toks[1:]
+				continue
+			}
 		}
 		break
 	}

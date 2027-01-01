@@ -740,7 +740,7 @@ NextRow:
     mov word [Order], 0
 .inpattern:
     mov bx, [Order]
-    movzx si, [Song+952+bx]
+    movzx si, byte [Song+952+bx]
     shl si, 10
     add si, [Row]
     add si, Song+1084
@@ -845,7 +845,7 @@ Arpeggio:                   ; three notes in turn: a fast chord
     jb .find
     sub cx, [bx]
     neg cx
-    movzx si, [di+C_PARAM]
+    movzx si, byte [di+C_PARAM]
     mov ax, si
     and si, 15
     shl si, 1
@@ -868,7 +868,7 @@ Arpeggio:                   ; three notes in turn: a fast chord
     ret
 
 SlideUp:
-    movzx ax, [di+C_PARAM]
+    movzx ax, byte [di+C_PARAM]
     mov [di+C_ARP1], ax
     mov word [di+C_TICK], .tick
     ret
@@ -886,7 +886,7 @@ SlideUp:
     ret
 
 SlideDown:
-    movzx ax, [di+C_PARAM]
+    movzx ax, byte [di+C_PARAM]
     mov [di+C_ARP1], ax
     mov word [di+C_TICK], .tick
     ret
@@ -904,7 +904,7 @@ SlideDown:
 SlideToNote:                ; from the old period to the new note
     mov dx, [di+C_OLD]
     mov [di+C_PERIOD], dx
-    movzx ax, [di+C_PARAM]
+    movzx ax, byte [di+C_PARAM]
     test al, al
     jz .same                ; no parameter: continue with the old step
     mov [di+C_SLIDE], ax
@@ -953,7 +953,7 @@ Vibrato:
     mov bl, [di+C_VIBPOS]
     shr bl, 2
     and bx, 1Fh
-    movzx ax, [Sine+bx]
+    movzx ax, byte [Sine+bx]
     mul word [di+C_VIBDEPTH]
     shr ax, 6
     cmp byte [di+C_VIBPOS], 0

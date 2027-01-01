@@ -423,7 +423,13 @@ func (p *exprParser) parsePrimary() (int64, error) {
 	case tkIdent:
 		name := p.as.qualify(t.text)
 		if v, ok := p.as.lookup(name); ok {
-			p.usedLabel = true
+			// A constant from EQU is as good as a number.
+			if _, isConst := p.as.equs[name]; !isConst {
+				p.usedLabel = true
+			}
+			return v, nil
+		}
+		if v, ok := p.as.equs[name]; ok {
 			return v, nil
 		}
 		p.unres = true

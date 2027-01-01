@@ -134,18 +134,22 @@ func (as *Assembler) parseLine(toks []token, l rawLine) error {
 	case "section", "segment":
 		name := ".text"
 		if len(rest) > 0 {
-			name = strings.ToLower(rest[0].text)
-		}
-		if name != ".text" && name != ".data" && name != ".bss" && name != ".rodata" && name != "code" && name != "data" && name != "text" {
-			// treat unknown sections as progbits
-		}
-		if name == "code" || name == "text" {
-			name = ".text"
-		}
-		if name == "data" || name == ".rodata" {
-			name = ".data"
+			name = rest[0].text
 		}
 		as.curSect = as.sectionIndex(name)
+		// SECTION name align=n
+		for i := 1; i+2 < len(rest); i++ {
+			if rest[i].isIdent("align") && rest[i+1].is("=") {
+				n, err := as.evalConst(rest[i+2:i+3], l)
+				if err != nil {
+					return err
+				}
+				if !isPowerOfTwo(n) {
+					return as.errorf(l, "section alignment %d is not a power of two", n)
+				}
+				as.sections[as.curSect].align = n
+			}
+		}
 		it.sect = as.curSect
 		it.kind = itSection
 		as.items = append(as.items, it)
@@ -163,6 +167,9 @@ func (as *Assembler) parseLine(toks []token, l rawLine) error {
 				return err
 			}
 			it.inner = inner
+		} else if word == "alignb" {
+			// one zero byte
+			it.inner = &item{line: l, sect: as.curSect, kind: itRes, data: &dataDirective{width: 1}, toks: []token{{kind: tkNumber, text: "1"}}}
 		}
 		as.items = append(as.items, it)
 		return nil

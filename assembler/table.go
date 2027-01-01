@@ -45,6 +45,7 @@ const (
 	pFARIMM // seg:off immediate
 	pST0    // st0
 	pSTI    // st(i)
+	pTOSTI  // st(i) with the keyword TO
 	pCR
 	pDR
 )
@@ -253,9 +254,11 @@ func init() {
 	for _, a := range fpArith {
 		add(a.name,
 			f("D8 /"+digit(a.n), pM32), f("DC /"+digit(a.n), pM64),
-			f("D8 "+hex(byte(0xC0+a.n*8))+" +i", pST0, pSTI),
 			f("DC "+hex(byte(0xC0+a.rev*8))+" +i", pSTI, pST0),
+			f("DC "+hex(byte(0xC0+a.rev*8))+" +i", pTOSTI),
+			f("D8 "+hex(byte(0xC0+a.n*8))+" +i", pST0, pSTI),
 			f("D8 "+hex(byte(0xC0+a.n*8))+" +i", pSTI),
+			f("DE "+hex(byte(0xC1+a.rev*8))),
 		)
 		add(a.name+"p",
 			f("DE "+hex(byte(0xC0+a.rev*8))+" +i", pSTI, pST0),
@@ -266,30 +269,30 @@ func init() {
 		iname := "fi" + a.name[1:]
 		add(iname, f("DA /"+digit(a.n), pM32), f("DE /"+digit(a.n), pM16))
 	}
-	add("fcom", f("D8 /2", pM32), f("DC /2", pM64), f("D8 D0 +i", pSTI), f("D8 D1"))
-	add("fcomp", f("D8 /3", pM32), f("DC /3", pM64), f("D8 D8 +i", pSTI), f("D8 D9"))
+	add("fcom", f("D8 /2", pM32), f("DC /2", pM64), f("D8 D0 +i", pSTI), f("D8 D0 +i", pST0, pSTI), f("D8 D1"))
+	add("fcomp", f("D8 /3", pM32), f("DC /3", pM64), f("D8 D8 +i", pSTI), f("D8 D8 +i", pST0, pSTI), f("D8 D9"))
 	add("ficom", f("DA /2", pM32), f("DE /2", pM16))
 	add("ficomp", f("DA /3", pM32), f("DE /3", pM16))
-	add("fucom", f("DD E0 +i", pSTI), f("DD E1"))
-	add("fucomp", f("DD E8 +i", pSTI), f("DD E9"))
-	add("fcomi", f("DB F0 +i", pST0, pSTI), f("DB F0 +i", pSTI))
-	add("fcomip", f("DF F0 +i", pST0, pSTI), f("DF F0 +i", pSTI))
-	add("fucomi", f("DB E8 +i", pST0, pSTI), f("DB E8 +i", pSTI))
-	add("fucomip", f("DF E8 +i", pST0, pSTI), f("DF E8 +i", pSTI))
-	add("fld", f("D9 /0", pM32), f("DD /0", pM64), f("DB /5", pM80), f("D9 C0 +i", pSTI))
-	add("fst", f("D9 /2", pM32), f("DD /2", pM64), f("DD D0 +i", pSTI))
-	add("fstp", f("D9 /3", pM32), f("DD /3", pM64), f("DB /7", pM80), f("DD D8 +i", pSTI))
+	add("fucom", f("DD E0 +i", pSTI), f("DD E0 +i", pST0, pSTI), f("DD E1"))
+	add("fucomp", f("DD E8 +i", pSTI), f("DD E8 +i", pST0, pSTI), f("DD E9"))
+	add("fcomi", f("DB F0 +i", pST0, pSTI), f("DB F0 +i", pSTI), f("DB F1"))
+	add("fcomip", f("DF F0 +i", pST0, pSTI), f("DF F0 +i", pSTI), f("DF F1"))
+	add("fucomi", f("DB E8 +i", pST0, pSTI), f("DB E8 +i", pSTI), f("DB E9"))
+	add("fucomip", f("DF E8 +i", pST0, pSTI), f("DF E8 +i", pSTI), f("DF E9"))
+	add("fld", f("D9 /0", pM32), f("DD /0", pM64), f("DB /5", pM80), f("D9 C0 +i", pSTI), f("D9 C1"))
+	add("fst", f("D9 /2", pM32), f("DD /2", pM64), f("DD D0 +i", pSTI), f("DD D1"))
+	add("fstp", f("D9 /3", pM32), f("DD /3", pM64), f("DB /7", pM80), f("DD D8 +i", pSTI), f("DD D9"))
 	add("fild", f("DF /0", pM16), f("DB /0", pM32), f("DF /5", pM64))
 	add("fist", f("DF /2", pM16), f("DB /2", pM32))
 	add("fistp", f("DF /3", pM16), f("DB /3", pM32), f("DF /7", pM64))
 	add("fisttp", f("DF /1", pM16), f("DB /1", pM32), f("DD /1", pM64))
-	add("fbld", f("DF /4", pM80))
-	add("fbstp", f("DF /6", pM80))
-	add("fldcw", f("D9 /5", pM16))
-	add("fnstcw", f("D9 /7", pM16))
-	add("fstcw", f("9B D9 /7", pM16))
-	add("fnstsw", f("DF E0", pAX), f("DD /7", pM16))
-	add("fstsw", f("9B DF E0", pAX), f("9B DD /7", pM16))
+	add("fbld", f("DF /4", pM))
+	add("fbstp", f("DF /6", pM))
+	add("fldcw", f("D9 /5", pM))
+	add("fnstcw", f("D9 /7", pM))
+	add("fstcw", f("9B D9 /7", pM))
+	add("fnstsw", f("DF E0", pAX), f("DD /7", pM))
+	add("fstsw", f("9B DF E0", pAX), f("9B DD /7", pM))
 	add("fldenv", f("D9 /4", pM))
 	add("fnstenv", f("D9 /6", pM))
 	add("fstenv", f("9B D9 /6", pM))
@@ -297,12 +300,12 @@ func init() {
 	add("fnsave", f("DD /6", pM))
 	add("fsave", f("9B DD /6", pM))
 	add("fxch", f("D9 C8 +i", pSTI), f("D9 C8 +i", pST0, pSTI), f("D9 C8 +i2", pSTI, pST0), f("D9 C9"))
-	add("ffree", f("DD C0 +i", pSTI))
-	add("ffreep", f("DF C0 +i", pSTI))
-	fcmov := map[string]string{"fcmovb": "DA C0", "fcmove": "DA C8", "fcmovbe": "DA D0", "fcmovu": "DA D8",
-		"fcmovnb": "DB C0", "fcmovne": "DB C8", "fcmovnbe": "DB D0", "fcmovnu": "DB D8"}
-	for mn, enc := range fcmov {
-		add(mn, f(enc+" +i", pST0, pSTI), f(enc+" +i", pSTI))
+	add("ffree", f("DD C0 +i", pSTI), f("DD C1"))
+	add("ffreep", f("DF C0 +i", pSTI), f("DF C1"))
+	for i, cc := range []string{"b", "e", "be", "u"} {
+		st0, st1 := hex(byte(0xC0+i*8)), hex(byte(0xC1+i*8))
+		add("fcmov"+cc, f("DA "+st0+" +i", pST0, pSTI), f("DA "+st0+" +i", pSTI), f("DA "+st1))
+		add("fcmovn"+cc, f("DB "+st0+" +i", pST0, pSTI), f("DB "+st0+" +i", pSTI), f("DB "+st1))
 	}
 	delete(insnTable, "fnstsw_ax")
 }

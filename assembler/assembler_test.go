@@ -67,7 +67,7 @@ func TestEncodings(t *testing.T) {
 		{"loop $", "E2 FE"},
 		{"jmp $", "EB FE"},
 		{"jmp short $", "EB FE"},
-		{"jmp near $", "E9 FD FF"},
+		{"jmp near $", "EB FE"},
 		{"jz $", "74 FE"},
 		{"x: nop\ntimes 200 nop\njnz x", "90 " + repeat("90 ", 200) + "0F 85 33 FF"},
 		{"call $", "E8 FD FF"},
@@ -107,16 +107,16 @@ func TestEncodings(t *testing.T) {
 		{"bswap eax", "66 0F C8"},
 		{"rdtsc\ncpuid", "0F 31 0F A2"},
 		{"lds si,[bx]\nles di,[bx+2]\nlss sp,[bx]", "C5 37 C4 7F 02 0F B2 27"},
-		{"mov [ebx+ecx*4],eax", "66 67 89 04 8B"},
+		{"mov [ebx+ecx*4],eax", "67 66 89 04 8B"},
 		{"mov al,[ebx+ecx*4+8]", "67 8A 44 8B 08"},
-		{"mov eax,[esi]", "66 67 8B 06"},
+		{"mov eax,[esi]", "67 66 8B 06"},
 		{"add [ebp],ax", "67 01 45 00"},
 		{"mov ax,[esp]", "67 8B 04 24"},
 		{"mov ax,[ecx*2+eax]", "67 8B 04 48"},
-		{"mov eax,[ebx*4]", "66 67 8B 04 9D 00 00 00 00"},
+		{"mov eax,[ebx*4]", "67 66 8B 04 9D 00 00 00 00"},
 		{"jecxz $", "67 E3 FD"},
 		{"jcxz $", "E3 FE"},
-		{"a32 rep movsb", "F3 67 A4"},
+		{"a32 rep movsb", "67 F3 A4"},
 		{"movsd\nstosd\nlodsd", "66 A5 66 AB 66 AD"},
 		{"mov ds,ax\nmov ax,ds\nmov [bx],es\nmov cs:[bx],ax", "8E D8 8C D8 8C 07 2E 89 07"},
 		{"finit\nfninit\nfld1\nfldz\nfldpi", "9B DB E3 DB E3 D9 E8 D9 EE D9 EB"},
@@ -158,7 +158,7 @@ func TestEncodings(t *testing.T) {
 		{"mov ax,(1<<4)|3\nmov bx,-1\nmov cx,~0", "B8 13 00 BB FF FF B9 FF FF"},
 		{"mov ax,0x1F\nmov bx,1Fh\nmov cx,$1F\nmov dx,0b101\nmov si,101b\nmov di,17o", "B8 1F 00 BB 1F 00 B9 1F 00 BA 05 00 BE 05 00 BF 0F 00"},
 		{"mov al,[cs:bx]\nmov ax,[ss:bp+2]\nmov [fs:di],al", "2E 8A 07 36 8B 46 02 64 88 05"},
-		{"section .text\ndb 1\nsection .data\ndb 2\nsection .bss\nbuf resb 10\nsection .text\ndw buf", "01 04 00 02"},
+		{"section .text\ndb 1\nsection .data\ndb 2\nsection .bss\nbuf resb 10\nsection .text\ndw buf", "01 08 00 00 02"},
 		{"lock inc word [bx]\nrepne scasb\nrepe cmpsb", "F0 FF 07 F2 AE F3 A6"},
 		{"cmp al,'a'\njb $\nja $", "3C 61 72 FE 77 FE"},
 		{"mov word [bx],0FFFFh\nmov byte [bx],-1", "C7 07 FF FF C6 07 FF"},
@@ -167,6 +167,20 @@ func TestEncodings(t *testing.T) {
 		{"pushf\npopf\npushfd\npopfd\niretd", "9C 9D 66 9C 66 9D 66 CF"},
 		{"mov eax,cr0\nmov cr0,eax", "0F 20 C0 0F 22 C0"},
 		{"loopnz $\nloope $", "E0 FE E1 FE"},
+		{"jmp strict near $", "E9 FD FF"},
+		{"rep movsd\nfs rep movsw\nrep gs movsw\na32 repne scasd", "66 F3 A5 64 F3 A5 65 F3 A5 67 66 F2 AF"},
+		{"lock add [fs:ebx],eax\nfstcw [fs:bx]", "64 67 F0 66 01 03 9B 64 D9 3F"},
+		{"fadd st0,st0\nfmul st0,st0\nfsub st0,st0\nfsubr st0,st0\nfdiv st0,st0\nfdivr st0,st0", "DC C0 DC C8 DC E8 DC E0 DC F8 DC F0"},
+		{"fadd to st3\nfsub to st0\nfsubr\nfdiv\nfcom st0,st1\nfucomp st0,st2\nfcomi\nfcmovne\nfld\nffree", "DC C3 DC E8 DE E1 DE F9 D8 D1 DD EA DB F1 DB C9 D9 C1 DD C1"},
+		{"jmp near $\nlea eax,[ebx*2]\nshl ax,byte 1", "EB FE 67 66 8D 04 1B D1 E0"},
+		{"add ax,0FFFFh\nadd cx,word 5\nadd cx,strict word 5\npush dword 5", "83 C0 FF 83 C1 05 81 C1 05 00 66 6A 05"},
+		{"nop\nsection .data\ndb 1\nalign 4\ndb 2", "90 00 00 00 01 90 90 90 02"},
+		{"nop\nsection .data\ndb 1\nalignb 8\ndb 2", "90 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 02"},
+		{"nop\nsection .data align=1\ndb 1\nsection .text\nnop", "90 90 01"},
+		{"nop\nsection foo\ndb 2\nsection .data align=2\ndb 3", "90 00 00 00 02 00 03"},
+		{"nop\nsection .bss\na resb 1\nalignb 16\nb resb 1\nsection .text\nmov ax,a\nmov ax,b", "90 B8 10 00 B8 20 00"},
+		{"org 102h\nnop\nalign 4\ndb 2", "00 00 90 90 90 90 02"},
+		{"fsub st0,st1\nfsub st1,st0\nfdivr st0,st2", "D8 E1 DC E9 D8 FA"},
 		{"xor eax,eax\nadd eax,[bx]\ncmp dword [bx],1", "66 31 C0 66 03 07 66 83 3F 01"},
 	}
 	for _, tc := range cases {
@@ -197,6 +211,24 @@ func TestErrors(t *testing.T) {
 		"db 'unterminated",
 	}
 	for _, src := range bad {
+		if _, err := Assemble([]byte(src), Options{}); err == nil {
+			t.Errorf("expected error for %q", src)
+		}
+	}
+}
+
+func TestEquInDirectives(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"N equ 2\n%rep N+1\ndb 7\n%endrep", "07 07 07"},
+		{"N: equ 2\nM equ N*2\n%if M = 4\ndb M\n%endif\n%assign i M-1\ndb i", "04 03"},
+		{"N equ 0\nmov ax,[bx+N]\nmov ax,[bx+N*2]", "8B 07 8B 07"},
+	} {
+		if got := hexs(asm(t, tc.src)); got != tc.want {
+			t.Errorf("%q: got %s want %s", tc.src, got, tc.want)
+		}
+	}
+	// A later constant or an address has no value during preprocessing.
+	for _, src := range []string{"%rep N\ndb 7\n%endrep\nN equ 2", "a: db 0\nN equ $-a\n%rep N\ndb 7\n%endrep", "nop\nalign 3"} {
 		if _, err := Assemble([]byte(src), Options{}); err == nil {
 			t.Errorf("expected error for %q", src)
 		}

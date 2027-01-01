@@ -129,26 +129,52 @@ func opSize(op operand) int {
 	return 0
 }
 
-// immFits reports whether the value fits the pattern.
-func immFits(pat opPat, r exprResult, unresIsBig bool) bool {
-	if r.unres {
-		// Unknown values are assumed large so later passes can shrink.
-		return !unresIsBig
+// signExtend returns the signed value of the low 32 bits for size 4, or of
+// the low 16 bits for other sizes.
+func signExtend(v int64, size int) int64 {
+	if size == 4 {
+		return int64(int32(v))
 	}
-	v := r.val
-	switch pat {
+	return int64(int16(v))
+}
+
+// matchImm checks an immediate against the pattern. It can set the operand
+// size. Unknown (forward) values are assumed to fit the smallest form. Later
+// passes grow the instruction if needed (only-grow relaxation converges).
+func matchImm(p opPat, op operand, r exprResult, osz *int) bool {
+	sz := op.size
+	conflict := sz != 0 && *osz != 0 && sz != *osz
+	switch p {
 	case pI8:
-		return v >= -128 && v <= 255
+		return sz == 0 || sz == 1 // encode warns about values that are too large
 	case pIS8:
-		return v >= -128 && v <= 127
+		if sz == 1 {
+			return true
+		}
+		if op.strict || conflict || (sz != 0 && sz != 2 && sz != 4) {
+			return false
+		}
+		if *osz == 0 {
+			*osz = sz
+		}
+		v := signExtend(r.val, *osz)
+		return r.unres || (v >= -128 && v <= 127)
 	case pI16:
-		return v >= -32768 && v <= 65535
-	case pIV, pIMM:
+		return (sz == 0 || sz == 2) && (r.unres || (r.val >= -32768 && r.val <= 65535))
+	case pIV:
+		if conflict || (sz != 0 && sz != 2 && sz != 4) {
+			return false
+		}
+		if *osz == 0 {
+			*osz = sz
+		}
 		return true
+	case pIMM:
+		return !conflict
 	case pONE:
-		return v == 1
+		return (sz == 0 || (sz == 1 && !op.strict)) && (r.unres || r.val == 1)
 	}
-	return true
+	return false
 }
 
 // match checks operands against the form and sets osz/asz.
@@ -341,37 +367,7 @@ func (c *encCtx) matchOp(p opPat, op operand, idx int, osz *int) bool {
 	case pMOFFS:
 		return isMem && !op.hasBase && !op.hasIndex && !op.far
 	case pI8, pIS8, pI16, pIV, pIMM, pONE:
-		if op.kind != okImm {
-			return false
-		}
-		if op.size != 0 {
-			// explicit "byte 1" / "word 1"
-			switch p {
-			case pI8, pIS8:
-				if op.size != 1 {
-					return false
-				}
-			case pI16:
-				if op.size != 2 {
-					return false
-				}
-			case pIV:
-				if op.size != 2 && op.size != 4 {
-					return false
-				}
-				if *osz == 0 {
-					*osz = op.size
-				}
-			}
-		}
-		if p == pONE && op.size != 0 {
-			return false
-		}
-		// Unknown (forward) values are assumed to fit the smallest form;
-		// later passes grow the instruction if needed (only-grow
-		// relaxation converges).
-		unresBig := false
-		return immFits(p, c.vals[idx], unresBig)
+		return op.kind == okImm && matchImm(p, op, c.vals[idx], osz)
 	case pAL:
 		return isReg && op.reg.class == rcReg8 && op.reg.num == 0
 	case pAX:
@@ -385,7 +381,7 @@ func (c *encCtx) matchOp(p opPat, op operand, idx int, osz *int) bool {
 	case pSEGES, pSEGCS, pSEGSS, pSEGDS, pSEGFS, pSEGGS:
 		return isReg && op.reg.class == rcSeg && op.reg.num == int(p-pSEGES)
 	case pREL8:
-		if op.kind != okImm || op.near || op.far {
+		if op.kind != okImm || (op.near && op.strict) || op.far {
 			return false
 		}
 		if op.short {
@@ -412,9 +408,11 @@ func (c *encCtx) matchOp(p opPat, op operand, idx int, osz *int) bool {
 	case pFARIMM:
 		return op.kind == okFarImm
 	case pST0:
-		return isReg && op.reg.class == rcST && op.reg.num == 0
+		return isReg && op.reg.class == rcST && op.reg.num == 0 && !op.to
 	case pSTI:
-		return isReg && op.reg.class == rcST
+		return isReg && op.reg.class == rcST && !op.to
+	case pTOSTI:
+		return isReg && op.reg.class == rcST && op.to
 	case pCR:
 		return isReg && op.reg.class == rcCR
 	case pDR:
@@ -428,16 +426,12 @@ func (c *encCtx) encode() ([]byte, error) {
 	in := c.in
 	frm := c.frm
 	var out []byte
-	// Prefixes: lock/rep, segment, operand size, address size.
-	for _, p := range in.prefixes {
-		switch p {
-		case "lock":
-			out = append(out, 0xF0)
-		case "rep", "repe", "repz":
-			out = append(out, 0xF3)
-		case "repne", "repnz":
-			out = append(out, 0xF2)
-		}
+	// Prefixes in the order of NASM 3: fwait, segment, address size, lock,
+	// operand size, rep.
+	toks := strings.Fields(frm.enc)
+	if len(toks) > 1 && toks[0] == "9B" {
+		out = append(out, 0x9B)
+		toks = toks[1:]
 	}
 	seg := in.segPrefix
 	var memOp *operand
@@ -454,7 +448,6 @@ func (c *encCtx) encode() ([]byte, error) {
 	if seg >= 0 {
 		out = append(out, []byte{0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65}[seg])
 	}
-	toks := strings.Fields(frm.enc)
 	osz := c.osz
 	needO32 := false
 	for _, t := range toks {
@@ -474,9 +467,6 @@ func (c *encCtx) encode() ([]byte, error) {
 			needO32 = false
 		}
 	}
-	if needO32 {
-		out = append(out, 0x66)
-	}
 	asz := c.asz
 	for _, t := range toks {
 		if t == "a32" {
@@ -488,6 +478,22 @@ func (c *encCtx) encode() ([]byte, error) {
 	}
 	if asz == 4 {
 		out = append(out, 0x67)
+	}
+	for _, p := range in.prefixes {
+		if p == "lock" {
+			out = append(out, 0xF0)
+		}
+	}
+	if needO32 {
+		out = append(out, 0x66)
+	}
+	for _, p := range in.prefixes {
+		switch p {
+		case "rep", "repe", "repz":
+			out = append(out, 0xF3)
+		case "repne", "repnz":
+			out = append(out, 0xF2)
+		}
 	}
 
 	var modrmReg int = -1
@@ -563,7 +569,7 @@ func (c *encCtx) encode() ([]byte, error) {
 		case t == "+i" || t == "+i2":
 			idx := -1
 			for i, p := range frm.ops {
-				if p == pSTI {
+				if p == pSTI || p == pTOSTI {
 					idx = i
 				}
 			}
@@ -762,6 +768,11 @@ func (c *encCtx) modrm32(r int, op operand, dv int64, unres bool) ([]byte, error
 		}
 		base = index
 		scale--
+	}
+	// reg*2 is shorter as reg+reg
+	if base < 0 && scale == 2 {
+		base = index
+		scale = 1
 	}
 	if index == 4 {
 		if scale == 1 && base != 4 {
