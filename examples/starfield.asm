@@ -7,6 +7,9 @@ bits 16
 ;
 ; Memory layout in segment 0x7000:
 ; Offset 0-1199: Star data (200 stars × 6 bytes: X, Y, Z as words)
+;
+; The stars are drawn in a back buffer in segment 0x8000. A copy to the screen
+; follows, so the screen never shows a picture that is not complete.
 
 STARS_END equ 200*6
 
@@ -55,12 +58,12 @@ init_loop:
     stosw               ; Z (128-383)
     loop init_loop
 
-    ; ES = video memory from here on
-    mov ax, 0xA000
+    ; ES = back buffer from here on
+    mov ax, 0x8000
     mov es, ax
 
 main_loop:
-    ; Clear video memory to black
+    ; Clear the back buffer to black
     xor di, di
     xor ax, ax
     mov cx, 32000   ; 64000 bytes / 2
@@ -108,6 +111,20 @@ next_star:
     lodsw               ; Skip Z
     cmp si, STARS_END
     jb star_loop
+
+    ; ---- Copy the back buffer to the screen ----
+    push ds
+    push es
+    push es
+    pop ds              ; DS = back buffer
+    mov ax, 0xA000
+    mov es, ax
+    xor si, si
+    xor di, di
+    mov cx, 16000       ; 64000 bytes / 4
+    rep movsd
+    pop es
+    pop ds
 
     ; ---- Move stars forward (decrease Z), wrap if behind camera ----
     xor si, si
