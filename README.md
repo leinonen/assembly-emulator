@@ -65,7 +65,7 @@ These are useful `run` flags:
 | `-headless` | Runs without a window. Console output goes to stdout. |
 | `-max-insns N` | Stops after N instructions. |
 | `-screenshot out.png` | Writes the final screen to a PNG file. |
-| `-gif out.gif -gif-frames 150` | Records the display to an animated GIF file. The result is deterministic, and there is no window. |
+| `-gif out.gif -gif-frames 150` | Records the display to an animated GIF file. The recording starts when the screen is not blank. The result is deterministic, and there is no window. |
 | `-wav out.wav` | Writes the audio output (mono, 16-bit, 48 kHz) to a WAV file. You can use it with `-headless` and with `-gif`. |
 | `-stats` | Prints the instruction count, the cycle count and the final CS:IP. |
 

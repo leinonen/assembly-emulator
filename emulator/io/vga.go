@@ -729,6 +729,16 @@ type Frame struct {
 	Pix  []byte // RGBA
 }
 
+// IsBlank reports whether all pixels have the same color.
+func (f *Frame) IsBlank() bool {
+	for i := 4; i+3 < len(f.Pix); i += 4 {
+		if [4]byte(f.Pix[i:i+4]) != [4]byte(f.Pix[:4]) {
+			return false
+		}
+	}
+	return true
+}
+
 // beginPalette and paletteForRow replay the frame's palette changes while a
 // renderer goes down the rows of a picture of height h.
 func (v *VGA) beginPalette() {

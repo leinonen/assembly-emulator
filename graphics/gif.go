@@ -12,15 +12,28 @@ import (
 
 func ebitenBlack() color.RGBA { return color.RGBA{0, 0, 0, 255} }
 
+// maxBlank is the most blank pictures that a recording skips at its start:
+// 10 seconds.
+const maxBlank = 350
+
 // RecordGIF runs the machine deterministically by virtual frames and
 // writes an animated GIF with the given number of captured frames. Every
-// second display frame (70 Hz) is captured, giving ~35 fps playback.
+// second display frame (70 Hz) is captured, giving ~35 fps playback. The
+// recording starts at the first picture that is not blank, because many
+// programs make tables first. The sound tap starts at the same time.
 func RecordGIF(m *machine.Machine, path string, frames int) error {
 	m.RenderFrames = true // frames from the retrace include raster effects
+	var sound []int16
+	tap := m.Sound.Tap
+	if tap != nil {
+		m.Sound.Tap = func(mono []int16) { sound = append(sound, mono...) }
+		defer func() { m.Sound.Tap = tap }()
+	}
 	out := &gif.GIF{LoopCount: 0}
 	var f emio.Frame
 	frameCycles := m.Opts.CPUHz / 70
-	for i := 0; i < frames && !m.Exited(); i++ {
+	skipped := 0
+	for len(out.Image) < frames && !m.Exited() {
 		// Advance two display frames.
 		if err := m.RunCycles(frameCycles * 2); err != nil {
 			return err
@@ -29,6 +42,15 @@ func RecordGIF(m *machine.Machine, path string, frames int) error {
 			m.ForceFrame()
 		}
 		m.Frame(&f)
+		if !m.Exited() && len(out.Image) == 0 && skipped < maxBlank && f.IsBlank() {
+			skipped++
+			sound = sound[:0]
+			continue
+		}
+		if tap != nil {
+			tap(sound)
+			sound = sound[:0]
+		}
 		img, pal := quantize(&f)
 		_ = pal
 		out.Image = append(out.Image, img)
