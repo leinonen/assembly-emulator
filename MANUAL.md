@@ -310,12 +310,9 @@ The window keeps the counter at the speed that `-speed` sets, in real time.
   `docs/ACCURACY.md`.
 - `go test ./tests -run TestCorpus` assembles and runs real programs from
   `~/.cache/asm-emu/corpus` (or `$ASM_EMU_CORPUS_DIR`). The programs are
-  `fire-asm`, `memories`, `blobz` and `squid1`. For `fire-asm` and `memories`,
+  `fire-asm`, `memories` and `blobz`. For `fire-asm` and `memories`,
   the output must be byte-identical to the `.COM` files that the authors made
   with NASM.
-- For the `squid1` tests, get
-  [sqd1_src.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/sqd1_src.zip).
-  Put `SQUID1.COM` in the corpus directory as `squid1/squid1.com`.
 - The `dynasty` tests compare `examples/dynasty.asm` with the original intro. To
   run the original also, get
   [siedler_2_cracktro.zip](https://files.scene.org/view/demos/compilations/lost_found_and_more/cracktro/siedler_2_cracktro.zip).

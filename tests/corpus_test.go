@@ -11,7 +11,6 @@ import (
 
 	"assembly-emulator/assembler"
 	emio "assembly-emulator/emulator/io"
-	"assembly-emulator/font"
 	"assembly-emulator/machine"
 )
 
@@ -103,7 +102,6 @@ func TestCorpus(t *testing.T) {
 		{"memories/fx2.asm", "memories/fx2.com", true, 0x13},
 		{"memories/memories-test.asm", "", false, 0x13},
 		{"", "blobz/blobz.com", false, 0x13},
-		{"", "squid1/squid1.com", false, 0x03},
 	}
 	found := false
 	for _, p := range programs {
@@ -149,65 +147,6 @@ func TestCorpus(t *testing.T) {
 	}
 	if !found {
 		t.Skip("corpus not available")
-	}
-}
-
-// TestSquid1 checks the SQUID1 BBS intro (cld & The Doctor, 1994): raster
-// bars from a palette change on each scanline, a reprogrammed text font,
-// AdLib music and a main loop that keeps up with the retrace.
-func TestSquid1(t *testing.T) {
-	dir := os.Getenv("ASM_EMU_CORPUS_DIR")
-	if dir == "" {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".cache", "asm-emu", "corpus")
-	}
-	image, err := os.ReadFile(filepath.Join(dir, "squid1", "squid1.com"))
-	if err != nil {
-		t.Skipf("corpus file missing: %v", err)
-	}
-	m := machine.New(machine.Options{Unlimited: true, Root: t.TempDir(), Clock: fixedClock, MaxInsns: 30_000_000})
-	if err := m.LoadCOM(image, ""); err != nil {
-		t.Fatal(err)
-	}
-	m.RenderFrames = true
-	run := func(cycles uint64) {
-		t.Helper()
-		if err := m.RunCycles(cycles); err != nil {
-			t.Fatal(err)
-		}
-	}
-	run(m.Opts.CPUHz)
-
-	const angle = 0x8000 + 0x89C // the intro increments it once per frame
-	a0, f0 := m.Mem.Read8(angle), m.VGA.Frames
-	run(m.Opts.CPUHz)
-	if steps, frames := uint64(m.Mem.Read8(angle)-a0), m.VGA.Frames-f0; steps+1 < frames || steps > frames+1 {
-		t.Errorf("main loop ran %d times in %d frames", steps, frames)
-	}
-
-	var f emio.Frame
-	m.Frame(&f)
-	colors := map[[3]byte]bool{}
-	for y := 0; y < f.H; y++ {
-		p := f.Pix[y*f.W*4:] // column 0 is background
-		colors[[3]byte{p[0], p[1], p[2]}] = true
-	}
-	if len(colors) < 30 {
-		t.Errorf("%d background colors, want at least 30", len(colors))
-	}
-	if string(m.VGA.Planes[2]['P'*32:][:16]) == string(font.CP437Font['P'][:]) {
-		t.Error("text font was not reprogrammed")
-	}
-	if m.OPL.KeyOns == 0 {
-		t.Error("no AdLib notes")
-	}
-
-	m.TypeKey(0x01, false) // ESC
-	if err := m.Run(); err != nil {
-		t.Fatal(err)
-	}
-	if !m.Exited() {
-		t.Error("ESC did not end the intro")
 	}
 }
 

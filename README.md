@@ -132,28 +132,7 @@ These examples have no GIF:
 - `noise`, `gradient` and `cp437_13h`
 - some small tests for colors and pixels.
 
-### An original DOS intro
-
-The emulator also runs **SQUID1**, a BBS intro by cld and The Doctor from 1994.
-The program has only 1899 bytes. It shows raster bars, a large scroller with its
-own font, and AdLib music.
-
-![SQUID1 in the emulator](docs/images/squid1.png)
-
-This repository does not contain the program or its source. You must download
-them from the original URL:
-
-1. Download [sqd1_src.zip](https://files.scene.org/view/mirrors/hornet/code/demosrc/bbsintro/sqd1_src.zip)
-   from scene.org.
-2. Extract `SQUID1.COM` from the archive.
-3. Run the program:
-
-```
-asm-emu run SQUID1.COM
-```
-
-Push ESC to stop the intro. The archive also contains the source, but the source
-uses TASM syntax. The assembler does not accept it.
+### Ports of original DOS intros
 
 The file [examples/uwloader.asm](examples/uwloader.asm) is a port of the
 **Underworld BBS loader** from 1994. It shows flames, stars, a moon and text that
@@ -205,7 +184,6 @@ files, because they contain the work of other authors:
 |------|---------|
 | `examples/uwloader.asm`, `examples/gifs/uwloader.gif` | Air Richter (code) and Pinball Wizard (moon) |
 | `examples/dynasty.asm`, `examples/dynasty/`, `examples/gifs/dynasty.gif` | Hetero and LKCC (code), Jozz (music) |
-| `docs/images/squid1.png` | cld and The Doctor (the SQUID1 intro) |
 
 The 8x8 font in `font/cp437font8x8.go` is in the public domain. It comes from the
 `fntcol16` collection by Joseph Gil.
