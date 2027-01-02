@@ -40,6 +40,9 @@ func main() {
 	}
 }
 
+// maxTime is the last second of 2099.
+const maxTime = 4102444799
+
 func runCmd(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	speed := fs.String("speed", "40", "CPU speed in MHz, or 'unlimited'")
@@ -72,6 +75,17 @@ func runCmd(args []string) int {
 			return 2
 		}
 		opts.CPUHz = uint64(mhz * 1e6)
+	}
+
+	// A fixed time for the program, in seconds since 1970 UTC.
+	if v := os.Getenv("DOS_TIME"); v != "" {
+		secs, err := strconv.ParseUint(v, 10, 64)
+		if err != nil || secs > maxTime {
+			fmt.Fprintf(os.Stderr, "invalid DOS_TIME %q\n", v)
+			return 2
+		}
+		fixed := time.Unix(int64(secs), 0)
+		opts.Clock = func() time.Time { return fixed }
 	}
 
 	image, err := loadProgram(path)

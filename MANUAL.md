@@ -296,6 +296,13 @@ horizontal blank shows from the next line. Thus, a program can make raster bars.
 
 The mixer also uses this counter and makes 48 000 samples for each virtual
 second. Thus, headless runs, GIF files and `-wav` files are deterministic.
+There is one exception: the time of day comes from the host. This includes the
+first tick count of INT 1Ah. A program that reads the time can give different
+results.
+
+To get the same results each time, set the environment variable `DOS_TIME`. Its
+value is the time in seconds since 1970 UTC. The program then sees this time, and
+the time does not change while the program runs. The timer tick continues.
 
 The window keeps the counter at the speed that `-speed` sets, in real time.
 `hlt` moves the counter to the next timer event, retrace or OPL2 timer event.
